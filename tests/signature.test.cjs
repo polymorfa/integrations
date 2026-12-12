@@ -37,53 +37,42 @@ test('verify fails closed on every malformed or mismatched input', () => {
   };
   for (const [name, args] of Object.entries(cases)) assert.equal(hooks.verify(...args), false, name);
 });
-test('the secret from the create response is returned separately and used without rotation', async () => {
+test('the secret from the create response is returned separately and kept out of the ownership record', async () => {
   const s = server();
   const { owned, secret } = await hooks.subscribe(auth, url, 'messageReceived', key, s.transport, 'test', NONCE);
   assert.equal(secret, 'SYNTHETIC-ONE-TIME-SIGNING-SECRET');
-  assert.equal(s.rotations().length, 0);
+  assert.equal(s.posts().length, 1);
   assert.ok(!JSON.stringify(owned).includes(secret));
 });
-test('an existing hook gets a fresh secret by rotation with overlap 0 and a fresh key', async () => {
+test('an existing endpoint without a saved key receives no automatic write', async () => {
   const s = server();
   await hooks.subscribe(auth, url, 'messageReceived', key, s.transport, 'test', NONCE);
-  const again = await hooks.subscribe(auth, url, 'messageReceived', key, s.transport, 'test', NONCE);
-  assert.equal(again.secret, 'SYNTHETIC-ROTATED-SIGNING-SECRET-1');
-  const [rotation] = s.rotations(); assert.deepEqual(rotation.body, { overlapSeconds: 0 });
-  assert.ok(rotation.headers['Idempotency-Key'].startsWith('integration-rotate-'));
-  await hooks.subscribe(auth, url, 'messageReceived', key, s.transport, 'test', NONCE);
-  const keys = s.rotations().map(r => r.headers['Idempotency-Key']); assert.equal(new Set(keys).size, 2);
+  const before = s.calls.length;
+  await assert.rejects(hooks.subscribe(auth, url, 'messageReceived', key, s.transport, 'test', NONCE), { code: 'signing_secret_unavailable' });
+  assert.deepEqual(s.calls.slice(before).map(r => r.method), ['GET']);
 });
-test('a hook recovered after a lost create response gets its secret by rotation', async () => {
-  const s = server(); s.loseNextCreate();
-  const { owned, secret } = await hooks.subscribe(auth, url, 'messageReceived', key, s.transport, 'test', NONCE);
-  assert.equal(s.posts().length, 1); assert.equal(s.rotations().length, 1);
-  assert.equal(secret, s.secrets.get(owned.id));
-});
-test('a replayed create receipt without a secret falls back to rotation', async () => {
-  const s = server(); const store = { v: undefined, get() { return this.v; }, set(x) { this.v = x || undefined; } };
-  s.loseNextCreate(); s.hideNewest(2);
-  await assert.rejects(hooks.activate(auth, url, 'messageReceived', key, s.transport, 'test', store), e => e.code === 'subscription_requires_reconciliation');
-  s.hideNewest(1); // The retry's first inventory read misses it, so it replays the create receipt.
-  const { owned, secret } = await hooks.activate(auth, url, 'messageReceived', key, s.transport, 'test', store);
-  assert.equal(s.posts().length, 2); assert.equal(s.rotations().length, 1);
-  assert.equal(secret, s.secrets.get(owned.id));
-});
-test('rotation failure or a missing secret gives signing_secret_unavailable and no owned hook', async () => {
-  for (const mode of ['reject', 'nosecret']) {
-    const s = server(); await hooks.subscribe(auth, url, 'messageReceived', key, s.transport, 'test', NONCE);
-    s.rotateMode(mode);
-    await assert.rejects(hooks.subscribe(auth, url, 'messageReceived', key, s.transport, 'test', NONCE), e => e.code === 'signing_secret_unavailable' && !/SYNTHETIC/.test(e.message), mode);
+
+test('regional routing uses fixed hosts for actions and the webhook lifecycle', async () => {
+  const core = require('../shared/core.cjs');
+  for (const region of ['eu', 'br']) {
+    const credentials = { ...auth, region };
+    const expected = 'https://' + region + '.messaging.polymorfa.com';
+    assert.equal(core.buildRequest('listConnections', {}, credentials).url, expected + '/v1/connections');
+    const s = server(credentials);
+    const { owned } = await hooks.subscribe(credentials, url, 'messageReceived', key, s.transport, 'test', NONCE);
+    assert.equal(owned.region, region);
+    const foreignRegion = region === 'eu' ? 'br' : 'eu';
+    await assert.rejects(hooks.unsubscribe({ ...credentials, region: foreignRegion }, owned.id, owned.url, owned.group,
+      owned.subscriptionKey, s.transport, 'test', owned.markerName, owned.region), { code: 'subscription_ownership_mismatch' });
+    await hooks.unsubscribe(credentials, owned.id, owned.url, owned.group,
+      owned.subscriptionKey, s.transport, 'test', owned.markerName, owned.region);
+    assert.equal(s.rows.length, 0);
+    assert.ok(s.calls.every(request => request.url.startsWith(expected + '/v1/projects/')));
   }
-});
-test('an uncertain rotation is not retried and asks for reconciliation', async () => {
-  const s = server(); await hooks.subscribe(auth, url, 'messageReceived', key, s.transport, 'test', NONCE);
-  s.rotateMode('lose');
-  await assert.rejects(hooks.subscribe(auth, url, 'messageReceived', key, s.transport, 'test', NONCE), e => e.code === 'signing_secret_rotation_requires_reconciliation' && /rotate again/.test(e.message));
-  assert.equal(s.rotations().length, 1);
-});
-test('a malformed rotated secret is refused', async () => {
-  const s = server(); await hooks.subscribe(auth, url, 'messageReceived', key, s.transport, 'test', NONCE);
-  const transport = r => /secret-rotations$/.test(r.url) ? Promise.resolve({ status: 200, headers: {}, body: { data: { secret: 'has space and is long enough' } } }) : s.request(r);
-  await assert.rejects(hooks.subscribe(auth, url, 'messageReceived', key, transport, 'test', NONCE), e => e.code === 'signing_secret_unavailable');
+  for (const region of [undefined, '', 'toString', 'https://example.test']) {
+    const credentials = { ...auth, region };
+    assert.throws(() => core.buildRequest('listConnections', {}, credentials), { code: 'invalid_region' });
+    await assert.rejects(hooks.subscribe(credentials, url, 'messageReceived', key, () => assert.fail('unexpected network call'), 'test', NONCE),
+      { code: 'invalid_region' });
+  }
 });

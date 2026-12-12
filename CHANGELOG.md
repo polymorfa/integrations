@@ -2,12 +2,21 @@
 
 ## Unreleased
 
-- n8n, Zapier and Pipedream triggers verify `X-Webhook-Signature` (HMAC-SHA256 of
-  the raw body) in addition to the marker header. Activation stores the signing
-  secret privately, rotating it when the webhook already exists. Subscriptions
-  saved before this change have no secret and reject deliveries; deactivate and
-  reactivate them. Rotating an endpoint's secret in the Console also requires
-  reactivation. Make cannot read the raw body and keeps marker authentication.
+- n8n, Zapier and Pipedream verify the webhook signature over the original
+  request body. An existing endpoint without a saved signing secret requires
+  reconciliation before the trigger can receive events. Make uses its marker
+  check because its webhook interface provides parsed JSON.
+- Select Europe or Brazil in the adapter connection to send requests to the
+  project's regional Messaging API.
+
+- Rename WhatsApp account inputs, lookups and state triggers to Connections on
+  n8n, Make, Zapier and Pipedream, including recipes and generated interfaces.
+- Use `connection` event envelopes, `connection.*` lifecycle events,
+  `connections:read` and `/platform/connections`. Retired account names have no aliases.
+- Keep opaque IDs, destination phone numbers, write idempotency and owned webhook
+  cleanup unchanged. This source candidate is not provider publication or acceptance.
+
+## Unreleased
 
 - Separate webhook receiver secrets from public marker/idempotency metadata.
 - Remove the Webhook Creation Key field from all triggers. Each activation uses

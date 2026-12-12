@@ -1,6 +1,7 @@
 {
-  "url": "/platform/sessions",
+  "url": "{{polymorfaOrigin(parameters.region)}}/v1/connections",
   "method": "GET",
+  "followRedirect": false,
   "qs": {
     "projectId": "{{parameters.projectId}}"
   },
@@ -10,6 +11,11 @@
   },
   "response": {
     "valid": "{{statusCode = 200}}",
+    "data": {
+      "apiKey": "{{parameters.apiKey}}",
+      "projectId": "{{parameters.projectId}}",
+      "region": "{{parameters.region}}"
+    },
     "metadata": {
       "type": "text",
       "value": "{{parameters.projectId}}"

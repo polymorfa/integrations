@@ -1,6 +1,6 @@
 [
   {
-    "url": "/platform/projects/{{polymorfaSegment(connection.projectId)}}/webhooks",
+    "url": "{{polymorfaOrigin(connection.region)}}/v1/projects/{{polymorfaSegment(connection.projectId)}}/webhooks",
     "method": "GET",
     "qs": {
       "limit": 100
@@ -14,7 +14,7 @@
   },
   {
     "condition": "{{!temp.ownedId}}",
-    "url": "/platform/projects/{{polymorfaSegment(connection.projectId)}}/webhooks",
+    "url": "{{polymorfaOrigin(connection.region)}}/v1/projects/{{polymorfaSegment(connection.projectId)}}/webhooks",
     "method": "POST",
     "headers": {
       "Idempotency-Key": "{{polymorfaCreateKey(get(polymorfaHook(connection; 'messageState'; parameters.subscriptionKey); 'key'); temp.nonce)}}"
@@ -46,7 +46,7 @@
     }
   },
   {
-    "url": "/platform/projects/{{polymorfaSegment(connection.projectId)}}/webhooks",
+    "url": "{{polymorfaOrigin(connection.region)}}/v1/projects/{{polymorfaSegment(connection.projectId)}}/webhooks",
     "method": "GET",
     "qs": {
       "limit": 100

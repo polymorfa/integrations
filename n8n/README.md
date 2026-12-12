@@ -5,8 +5,8 @@ not been published or verified by n8n. Do not treat an npm name or this source a
 a marketplace listing.
 
 The node sends text/replies, templates, image/video/file/voice media and reactions;
-lists Numbers/templates; and makes allowlisted public API calls. It is usable as
-an AI tool. The trigger receives project-wide message, Number-state and completed
+lists Connections/templates; and makes allowlisted public API calls. It is usable as
+an AI tool. The trigger receives project-wide message, Connection-state and completed
 call events. Functions and asynchronous operation reads are not exposed yet.
 
 Build from this repository's root using the instructions in `MAINTAINING.md`.
@@ -17,7 +17,7 @@ npm pack --workspace n8n-nodes-polymorfa
 ```
 
 Create a **Polymorfa API** credential with a restricted project token and project
-UUID. The credential test and Number picker need `sessions:read`; sends and
+UUID. The credential test and Connection picker need `connections:read`; sends and
 reactions need `messages:write`; template lookup needs `templates:read`.
 Triggers also need `webhooks:read` and `webhooks:manage`.
 
@@ -44,19 +44,20 @@ Webhook subscriptions are project-wide. Filtering a workflow after receipt does
 not prevent disclosure to n8n. Dedupe by event `id` before downstream effects;
 repeated delivery is possible. Delete/disable the owned webhook before revoking its credential.
 
-Each delivery must carry a valid `X-Webhook-Signature` header, an HMAC-SHA256 of
-the exact raw request body made with the endpoint's signing secret. The trigger
-checks it against the raw bytes before parsing the body, and also checks its
-marker header. A missing, duplicate or invalid signature, a missing raw body or
-a missing stored secret rejects the delivery. The node's signing secret is
-kept in workflow static data and never emitted. Activation returns the secret from the create response, or rotates it
-(zero overlap) when the webhook already exists, so activating a trigger replaces
-any earlier secret for that webhook.
+Select the project's region, Europe or Brazil, in the connection. The adapter
+sends requests to that region's Messaging API under `/v1`.
 
-Triggers saved before signature verification have no stored secret and reject
-every delivery. Deactivate and reactivate the workflow to rotate and store a fresh secret.
-Rotating the endpoint's signing secret in the Polymorfa Console also invalidates
-the stored secret and rejects deliveries until the trigger is reactivated.
+The trigger checks its marker header and verifies `X-Webhook-Signature`, the
+HMAC-SHA256 of the original JSON body. It uses the verified bytes for the event
+and rejects deliveries with missing or invalid verification data. The trigger
+saves the one-time signing secret from webhook creation in workflow static data.
+
+If a webhook exists but its signing secret is unavailable, activation stops.
+Check the project, region, callback and event filters in Polymorfa before
+removing the owned endpoint, then activate the trigger to create a new one.
+This also applies to existing triggers after a signing-secret rotation.
+For an uncertain create with no confirmed endpoint, reconcile it before
+starting over.
 
 n8n executes your workflow under its own hosting and retention settings. Choosing
 a Polymorfa EU or Brazil region does not place n8n's processing in that region.

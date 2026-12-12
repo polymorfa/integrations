@@ -9,6 +9,9 @@ Marketplace connections are being revised to use browser-based OAuth consent.
 The API-key connection files remain an earlier source candidate. They are not
 the accepted marketplace login experience and have not been uploaded.
 
+Select the project's region (Europe or Brazil) when you create a connection.
+Webhook registration and cleanup use the same regional Messaging API as actions.
+
 ## Authoring access
 
 The management client is pinned to `@makehq/sdk` 1.9.0 in the root lockfile. It
@@ -51,7 +54,7 @@ webhooks under one Polymorfa-owned app. Keep API keys and derived receiver value
 in private connection/webhook state. Map static and mappable parameter files in
 the native editor. Real API upload/import and editor acceptance are pending.
 
-Connection tests require `sessions:read`. Sends/reactions need `messages:write`,
+Connection tests require `connections:read`. Sends/reactions need `messages:write`,
 template lookup `templates:read`, and hooks `webhooks:read` plus `webhooks:manage`.
 The universal **Make an API call** module permits only the public allowlist on
 the fixed Polymorfa origin; it cannot call arbitrary hosts or change principals.

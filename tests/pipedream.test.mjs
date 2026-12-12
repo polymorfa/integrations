@@ -5,13 +5,13 @@ import hooks from '../shared/hooks.cjs';
 import { readFileSync } from 'node:fs';
 import { createHmac } from 'node:crypto';
 test('Pipedream action passes exact fields to the app request boundary', async () => {
-  const input = { session: '739182640518203', recipientType: 'id', recipient: '9007199254740993123', text: 'Synthetic', quotedMessageId: undefined, idempotencyKey: 'write-1', writeCreatedAt: '2026-11-01T12:00:00Z' };
+  const input = { connection: '739182640518203', recipientType: 'id', recipient: '9007199254740993123', text: 'Synthetic', quotedMessageId: undefined, idempotencyKey: 'write-1', writeCreatedAt: '2026-11-01T12:00:00Z' };
   let call;
   const result = await action.run.call({ ...input, polymorfa: { execute: async ($, key, values) => { call = { key, values }; return { data: { id: '739182640518204' } }; } } }, { $: {} });
   assert.deepEqual(call, { key: 'sendText', values: input }); assert.equal(result.data.id, '739182640518204');
 });
 test('Pipedream source rejects forgery and emits only the defined envelope with dedupe identity', async () => {
-  const auth = { apiKey: 'synthetic-token', projectId: '11111111-1111-4111-8111-111111111111' }; const key = 'source-1';
+  const auth = { region: 'eu', apiKey: 'synthetic-token', projectId: '11111111-1111-4111-8111-111111111111' }; const key = 'source-1';
   const marker = hooks.identity(auth, 'messageReceived', key); const sample = JSON.parse(readFileSync('fixtures/events.json')).messageReceived;
   const secret = 'synthetic-signing-secret-for-tests'; const bodyRaw = JSON.stringify(sample);
   const sig = createHmac('sha256', secret).update(bodyRaw).digest('hex');
@@ -35,7 +35,7 @@ import app from '../pipedream/polymorfa.app.mjs';
 import fake from './fake-webhooks.cjs';
 import { readdirSync } from 'node:fs';
 function pipedreamApp(s) {
-  return { ...app.methods, $auth: { api_key: fake.auth.apiKey, project_id: fake.auth.projectId }, transport: () => s.transport };
+  return { ...app.methods, $auth: { api_key: fake.auth.apiKey, project_id: fake.auth.projectId, region: fake.auth.region }, transport: () => s.transport };
 }
 function serviceDb() { const values = new Map(); return { values, get: k => values.get(k), set: (k, v) => values.set(k, v) }; }
 test('Pipedream source deactivates and reactivates with a fresh creation nonce in $.service.db', async () => {
@@ -56,7 +56,7 @@ test('Pipedream retries an uncertain activation with the nonce saved in $.servic
   s.loseNextCreate(); s.hideNewest(2);
   await assert.rejects(source.hooks.activate.call(context), e => e.code === 'subscription_requires_reconciliation');
   assert.ok(db.get('pendingCreation').nonce); s.hideNewest(1);
-  await source.hooks.activate.call(context);
+  await assert.rejects(source.hooks.activate.call(context), { code: 'signing_secret_unavailable' });
   assert.equal(s.rows.length, 1); assert.equal(s.posts()[0].headers['Idempotency-Key'], s.posts()[1].headers['Idempotency-Key']);
 });
 test('Pipedream sources expose no webhook creation key prop', async () => {
@@ -64,4 +64,12 @@ test('Pipedream sources expose no webhook creation key prop', async () => {
     const { default: component } = await import(`../pipedream/sources/${name}/${name}.mjs`);
     assert.deepEqual(Object.keys(component.props).sort(), ['db', 'http', 'polymorfa', 'subscriptionKey']);
   }
+});
+
+test('the native app exposes the Connection prop with no retired account prop', () => {
+  assert.equal(app.propDefinitions.connection.type, 'string');
+  assert.equal(app.propDefinitions.connection.label, 'Connection');
+  assert.equal(app.propDefinitions.session, undefined);
+  assert.equal(action.props.connection.label, 'Connection');
+  assert.equal(action.props.session, undefined);
 });

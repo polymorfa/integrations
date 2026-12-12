@@ -12,10 +12,10 @@ function memory() { let value; return { get: () => value, set: v => { value = v 
 for (const group of Object.keys(events)) test(`${group}: activation, reactivation, authentication and owned cleanup`, async () => {
   const s = server(); const transport = s.request.bind(s);
   const first = (await hooks.subscribe(auth, url, group, key, transport, 'test', NONCE)).owned;
-  assert.deepEqual(Object.keys(first).sort(), ['group', 'id', 'markerName', 'subscriptionKey', 'url']);
+  assert.deepEqual(Object.keys(first).sort(), ['group', 'id', 'markerName', 'region', 'subscriptionKey', 'url']);
   assert.ok(!JSON.stringify(first).includes('SYNTHETIC-ONE-TIME-SIGNING-SECRET'));
-  assert.deepEqual((await hooks.subscribe(auth, url, group, key, transport, 'test', NONCE)).owned, first);
-  assert.equal(s.posts().length, 1);
+  await assert.rejects(hooks.subscribe(auth, url, group, key, transport, 'test', NONCE), { code: 'signing_secret_unavailable' });
+  assert.equal(s.calls.filter(r => r.method === 'POST').length, 1);
   const marker = hooks.identity(auth, group, key);
   assert.ok(hooks.authenticate(auth, group, key, { [marker.name.toLowerCase()]: marker.value }));
   assert.ok(!hooks.authenticate(auth, group, 'another-trigger', { [marker.name]: marker.value }));
@@ -26,20 +26,19 @@ for (const group of Object.keys(events)) test(`${group}: activation, reactivatio
 });
 test('an ambiguous accepted create is recovered without another create', async () => {
   const s = server(); s.loseNextCreate();
-  const result = (await hooks.subscribe(auth, url, 'messageReceived', key, s.request.bind(s), 'test', NONCE)).owned;
-  assert.ok(result.id); assert.equal(s.posts().length, 1);
+  await assert.rejects(hooks.subscribe(auth, url, 'messageReceived', key, s.transport, 'test', NONCE), { code: 'signing_secret_unavailable' }); assert.equal(s.calls.filter(r => r.method === 'POST').length, 1);
 });
 test('an operator-disabled hook is preserved instead of silently enabling or duplicating it', async () => {
   const s = server(); const t = s.request.bind(s);
-  (await hooks.subscribe(auth, url, 'messageReceived', key, t, 'test', NONCE)).owned; s.rows[0].enabled = false;
+  await hooks.subscribe(auth, url, 'messageReceived', key, t, 'test', NONCE); s.rows[0].enabled = false;
   await assert.rejects(hooks.subscribe(auth, url, 'messageReceived', key, t, 'test', NONCE), e => e.code === 'subscription_changed_requires_reconciliation');
-  assert.equal(s.posts().length, 1);
+  assert.equal(s.calls.filter(r => r.method === 'POST').length, 1);
 });
 test('a different callback cannot reuse the same active subscription identity', async () => {
   const s = server(); const t = s.request.bind(s);
-  (await hooks.subscribe(auth, url, 'messageReceived', key, t, 'test', NONCE)).owned;
+  await hooks.subscribe(auth, url, 'messageReceived', key, t, 'test', NONCE);
   await assert.rejects(hooks.subscribe(auth, 'https://other.example/hook', 'messageReceived', key, t, 'test', NONCE), e => e.code === 'subscription_key_already_in_use');
-  assert.equal(s.posts().length, 1);
+  assert.equal(s.calls.filter(r => r.method === 'POST').length, 1);
 });
 test('owned lookup follows cursor pages and refuses looping cursors', async () => {
   const marker = hooks.identity(auth, 'messageReceived', key); const calls = [];
@@ -60,14 +59,14 @@ test('only the selected public envelope is emitted and event IDs remain stable',
   for (const [group, body] of Object.entries(samples)) {
     const event = hooks.envelope({ ...body, headers: { Authorization: 'must-not-escape' } }, group);
     assert.equal(event.id, body.id); assert.ok(!('headers' in event));
-    assert.throws(() => hooks.envelope({ ...body, event: 'session.qr' }, group));
-    assert.throws(() => hooks.envelope({ ...body, session: 739182640518203 }, group));
+    assert.throws(() => hooks.envelope({ ...body, event: 'connection.qr' }, group));
+    assert.throws(() => hooks.envelope({ ...body, connection: 739182640518203 }, group));
   }
 });
 test('editor samples match their public event schemas', () => {
   const ajv = new Ajv({ strict: false, allErrors: true }); addFormats(ajv);
   ajv.addSchema(require('../scripts/openapi-schema.cjs')(require('../contracts/openapi.messaging.json')), 'messaging');
-  const names = { messageReceived: 'MessageReceivedEvent', messageState: 'MessageSentEvent', numberState: 'SessionStatusEvent', callEnded: 'CallEndedEvent' };
+  const names = { messageReceived: 'MessageReceivedEvent', messageState: 'MessageSentEvent', connectionState: 'ConnectionStatusEvent', callEnded: 'CallEndedEvent' };
   for (const [group, sample] of Object.entries(require('../fixtures/events.json'))) {
     const validate = ajv.compile({ $ref: `messaging#/components/schemas/${names[group]}` });
     assert.ok(validate(sample), `${group}: ${JSON.stringify(validate.errors)}`);
@@ -108,16 +107,16 @@ test('a lost create response followed by a retry of the same activation yields o
   const pending = store.peek(); assert.ok(pending && pending.nonce, 'the uncertain activation keeps its nonce');
   // The retry runs before the inventory catches up, so it sends the create again with the same key.
   s.hideNewest(1);
-  const owned = (await hooks.activate(auth, url, 'messageReceived', key, s.transport, 'test', store)).owned;
-  const posts = s.posts();
-  assert.equal(posts.length, 2); assert.equal(posts[0].headers['Idempotency-Key'], posts[1].headers['Idempotency-Key']);
-  assert.equal(s.rows.length, 1); assert.equal(owned.id, s.rows[0].id); assert.equal(store.peek(), undefined);
+  await assert.rejects(hooks.activate(auth, url, 'messageReceived', key, s.transport, 'test', store), { code: 'signing_secret_unavailable' });
+  const posts = s.posts(); assert.equal(posts.length, 2);
+  assert.equal(posts[0].headers['Idempotency-Key'], posts[1].headers['Idempotency-Key']);
+  assert.equal(s.rows.length, 1); assert.equal(store.peek(), undefined);
 });
 
-test('a lost create response is reconciled from the inventory without a second create', async () => {
+test('a lost create response with a proven live endpoint requires secret reconciliation', async () => {
   const s = server(); const store = memory(); s.loseNextCreate();
-  const owned = (await hooks.activate(auth, url, 'messageReceived', key, s.transport, 'test', store)).owned;
-  assert.equal(s.posts().length, 1); assert.equal(s.rows.length, 1); assert.equal(owned.id, s.rows[0].id);
+  await assert.rejects(hooks.activate(auth, url, 'messageReceived', key, s.transport, 'test', store), { code: 'signing_secret_unavailable' });
+  assert.equal(s.posts().length, 1); assert.equal(s.rows.length, 1); assert.equal(store.peek(), undefined);
 });
 
 test('a replayed receipt for a deleted webhook is refused, then the next activation registers a new one', async () => {
@@ -148,8 +147,10 @@ test('creation keys require an adapter nonce and a pending nonce is bound to its
   await assert.rejects(hooks.subscribe(auth, url, 'messageReceived', key, async () => ({ status: 200, body: { data: [], page: {} } }), 'test'), e => e.code === 'invalid_creation_nonce');
   const s = server(); const store = memory();
   store.set({ nonce: NONCE, url: 'https://other.example/hook', group: 'messageReceived', subscriptionKey: key });
-  (await hooks.activate(auth, url, 'messageReceived', key, s.transport, 'test', store)).owned;
-  assert.notEqual(s.posts()[0].headers['Idempotency-Key'], hooks.creationKey(hooks.identity(auth, 'messageReceived', key).key, NONCE));
+  const pending = store.peek();
+  await assert.rejects(hooks.activate(auth, url, 'messageReceived', key, s.transport, 'test', store), e => e.code === 'subscription_requires_reconciliation');
+  assert.deepEqual(store.peek(), pending);
+  assert.equal(s.posts().length, 0);
 });
 
 test('uncertain creation errors keep reconcile guidance even when the server sends an error code', async () => {
@@ -158,17 +159,17 @@ test('uncertain creation errors keep reconcile guidance even when the server sen
 });
 
 test('public QuickLink reference survives the event projection without arbitrary transport data', () => {
-  const sample = require('../fixtures/events.json').numberState;
-  const projected = hooks.envelope({ ...sample, externalId: 'synthetic-order-reference', transportSecret: 'must-not-escape' }, 'numberState');
+  const sample = require('../fixtures/events.json').connectionState;
+  const projected = hooks.envelope({ ...sample, externalId: 'synthetic-order-reference', transportSecret: 'must-not-escape' }, 'connectionState');
   assert.equal(projected.externalId, 'synthetic-order-reference'); assert.ok(!('transportSecret' in projected));
-  assert.ok(!('externalId' in hooks.envelope({ ...sample, externalId: { invalid: true } }, 'numberState')));
+  assert.ok(!('externalId' in hooks.envelope({ ...sample, externalId: { invalid: true } }, 'connectionState')));
 });
 
 test('callback normalization preserves ownership across activation and cleanup', async () => {
   const s = server(); const transport = s.request.bind(s);
   const first = (await hooks.subscribe(auth, 'https://EXAMPLE.COM:443', 'messageReceived', key, transport, 'test', NONCE)).owned;
   assert.equal(s.rows[0].url, 'https://example.com/');
-  assert.deepEqual((await hooks.subscribe(auth, 'https://example.com/', 'messageReceived', key, transport, 'test', NONCE)).owned, first);
+  await assert.rejects(hooks.subscribe(auth, 'https://example.com/', 'messageReceived', key, transport, 'test', NONCE), { code: 'signing_secret_unavailable' });
   await hooks.unsubscribe(auth, first.id, 'https://EXAMPLE.COM:443', 'messageReceived', key, transport, 'test');
   assert.equal(s.rows.length, 0);
   assert.equal(hooks.sameCallback(url + '?key=A', url + '?key=a'), false);
@@ -181,4 +182,13 @@ for (const status of [403, 422, 429]) test(`definite subscription rejection ${st
     return { status, headers: { 'retry-after': '17', 'x-request-id': 'safe-request' }, body: { error: { code: 'scope_denied' } } };
   }, 'test', NONCE), e => e.status === status && e.code === 'scope_denied' && e.retryAfter === 17 && e.requestId === 'safe-request');
   assert.equal(reads, 1);
+});
+
+test('current Connection event envelopes reject the retired account envelope without rewriting it', () => {
+  const sample = require('../fixtures/events.json').connectionState;
+  const { connection, ...rest } = sample;
+  const old = { ...rest, session: connection, event: 'session.status' };
+  const before = JSON.stringify(old);
+  assert.throws(() => hooks.envelope(old, 'connectionState'), e => e.code === 'invalid_event');
+  assert.equal(JSON.stringify(old), before);
 });

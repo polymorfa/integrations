@@ -3,7 +3,7 @@
 
 const { createHmac, timingSafeEqual, randomUUID } = require('node:crypto');
 const { events } = require('./catalog.js');
-const { ORIGIN, headers, segment, required, parseResponse, IntegrationError } = require('./core.js');
+const { messagingOrigin, headers, segment, required, parseResponse, IntegrationError } = require('./core.js');
 function identity(auth, group, subscriptionKey) {
   if (!events[group]) throw new IntegrationError('invalid_event_group');
   required(subscriptionKey, 'subscription_key');
@@ -25,23 +25,24 @@ function creationKey(markerKey, nonce) {
   if (typeof nonce !== 'string' || !NONCE.test(nonce)) throw new IntegrationError('invalid_creation_nonce');
   return 'integration-create-' + createHmac('sha256', markerKey).update(nonce).digest('hex');
 }
-function owns(hook, auth, url, group, subscriptionKey, recordedMarker) {
+function owns(hook, auth, url, group, subscriptionKey, recordedMarker, cleanupTypes) {
   const marker = (recordedMarker || identity(auth, group, subscriptionKey).name).toLowerCase();
-  const types = events[group].types;
-  return hook && hook.owner === 'project' && hook.projectId === auth.projectId && sameCallback(hook.url, url) && hook.format === 'native' && hook.enabled === true &&
+  const types = cleanupTypes || events[group]?.types;
+  return types && hook && hook.owner === 'project' && hook.projectId === auth.projectId && sameCallback(hook.url, url) && hook.format === 'native' && hook.enabled === true &&
     Array.isArray(hook.headers) && hook.headers.some(h => h.name.toLowerCase() === marker) && Array.isArray(hook.eventTypes) &&
     hook.eventTypes.length === types.length && types.every(t => hook.eventTypes.includes(t));
 }
 async function call(auth, transport, provider, method, path, body, key, query) {
+  const origin = messagingOrigin(auth.region);
   let response;
-  try { response = await transport({ method, url: ORIGIN + path, headers: { ...headers(auth, provider), ...(key ? { 'Idempotency-Key': key } : {}) }, ...(body ? { body } : {}), ...(query ? { query } : {}) }); }
+  try { response = await transport({ method, url: origin + path, headers: { ...headers(auth, provider), ...(key ? { 'Idempotency-Key': key } : {}) }, ...(body ? { body } : {}), ...(query ? { query } : {}) }); }
   catch { throw new IntegrationError(method === 'GET' ? 'network_error' : 'subscription_outcome_unknown'); }
   return parseResponse({ ...response, method });
 }
 async function find(auth, url, group, subscriptionKey, transport, provider) {
   let cursor; const seen = new Set(); const matches = [];
   for (let i = 0; i < 100; i++) {
-    const r = await call(auth, transport, provider, 'GET', `/platform/projects/${segment(auth.projectId, 'project_id')}/webhooks`, undefined, undefined, { limit: 100, ...(cursor ? { cursor } : {}) });
+    const r = await call(auth, transport, provider, 'GET', `/v1/projects/${segment(auth.projectId, 'project_id')}/webhooks`, undefined, undefined, { limit: 100, ...(cursor ? { cursor } : {}) });
     if (!Array.isArray(r.data)) throw new IntegrationError('invalid_subscription_response');
     const marker = identity(auth, group, subscriptionKey).name.toLowerCase();
     if (r.data.some(h => !sameCallback(h.url, url) && h.headers?.some(v => v.name.toLowerCase() === marker))) throw new IntegrationError('subscription_key_already_in_use');
@@ -59,87 +60,91 @@ async function find(auth, url, group, subscriptionKey, transport, provider) {
   }
   throw new IntegrationError('subscription_inventory_requires_reconciliation');
 }
-// The API returns a webhook's signing secret once, at create or rotation. It is the only
-// credential for body verification, so it is returned in its own field, never inside `owned`.
+// A fresh create returns the signing secret once. An inventory or replay does not.
 const SECRET = /^[\x21-\x7e]{16,512}$/;
 function validSecret(value) { return typeof value === 'string' && SECRET.test(value); }
-async function rotateSecret(auth, id, transport, provider) {
-  const path = `/platform/projects/${segment(auth.projectId, 'project_id')}/webhooks/${segment(id, 'webhook_id')}/secret-rotations`;
-  let r;
-  try {
-    // A fresh key per attempt. An uncertain outcome is never retried here: the next activation rotates again.
-    r = await call(auth, transport, provider, 'POST', path, { overlapSeconds: 0 }, `integration-rotate-${randomUUID()}`);
-  } catch (error) {
-    if (error instanceof IntegrationError && error.status >= 400 && error.status < 500) throw new IntegrationError('signing_secret_unavailable', error.status);
-    throw new IntegrationError('signing_secret_rotation_requires_reconciliation');
-  }
-  if (!validSecret(r.data?.secret)) throw new IntegrationError('signing_secret_unavailable');
-  return r.data.secret;
-}
 async function subscribe(auth, url, group, subscriptionKey, transport, provider, nonce) {
   url = callback(url);
   const marker = identity(auth, group, subscriptionKey);
   const createKey = creationKey(marker.key, nonce);
-  const record = hook => ({ id: hook.id, url, group, subscriptionKey, markerName: marker.name });
+  const record = hook => ({ id: hook.id, url, group, subscriptionKey, markerName: marker.name, region: auth.region });
   // Returns { owned, secret }. `secret` goes to provider-private state only.
   const existing = await find(auth, url, group, subscriptionKey, transport, provider);
-  if (existing) return { owned: record(existing), secret: await rotateSecret(auth, existing.id, transport, provider) };
+  if (existing) throw new IntegrationError('signing_secret_unavailable');
   let r;
   try {
     // The adapter keeps this activation's nonce in private state, so an uncertain retry reuses the key.
-    r = await call(auth, transport, provider, 'POST', `/platform/projects/${segment(auth.projectId, 'project_id')}/webhooks`, { url, eventTypes: events[group].types, format: 'native', enabled: true, headers: [{ name: marker.name, value: marker.value }] }, createKey);
+    r = await call(auth, transport, provider, 'POST', `/v1/projects/${segment(auth.projectId, 'project_id')}/webhooks`, { url, eventTypes: events[group].types, format: 'native', enabled: true, headers: [{ name: marker.name, value: marker.value }] }, createKey);
   } catch (error) {
     if (error instanceof IntegrationError && error.status >= 400 && error.status < 500) throw error;
     // A lost response may follow a successful create. Reconcile; never blindly create again.
     const recovered = await find(auth, url, group, subscriptionKey, transport, provider);
-    // The secret was in the lost response, so rotate to obtain one.
-    if (recovered) return { owned: record(recovered), secret: await rotateSecret(auth, recovered.id, transport, provider) };
+    if (recovered) throw new IntegrationError('signing_secret_unavailable');
     throw new IntegrationError('subscription_requires_reconciliation');
   }
   if (!owns(r.data?.webhook, auth, url, group, subscriptionKey)) throw new IntegrationError('invalid_subscription_receipt');
   // An idempotency receipt may outlive its deleted webhook. Verify live ownership.
   const live = await find(auth, url, group, subscriptionKey, transport, provider);
   if (live && live.id === r.data.webhook.id) {
-    // A replayed receipt carries no secret; rotate instead.
-    const secret = validSecret(r.data.secret) ? r.data.secret : await rotateSecret(auth, live.id, transport, provider);
-    return { owned: record(live), secret };
+    if (r.data.idempotency?.replayed || !validSecret(r.data.secret)) throw new IntegrationError('signing_secret_unavailable');
+    return { owned: record(live), secret: r.data.secret };
   }
   if (!live) {
-    try { await call(auth, transport, provider, 'GET', `/platform/projects/${segment(auth.projectId, 'project_id')}/webhooks/${segment(r.data.webhook.id, 'webhook_id')}`); }
+    try { await call(auth, transport, provider, 'GET', `/v1/projects/${segment(auth.projectId, 'project_id')}/webhooks/${segment(r.data.webhook.id, 'webhook_id')}`); }
     catch (error) { if (error.status === 404) throw new IntegrationError('subscription_receipt_deleted'); }
   }
   throw new IntegrationError('subscription_receipt_requires_reconciliation');
 }
-function creation(url, group, subscriptionKey) {
-  return { nonce: randomUUID(), url: callback(url), group, subscriptionKey };
+function creation(url, group, subscriptionKey, region) {
+  return { nonce: randomUUID(), url: callback(url), group, subscriptionKey, region, startedAt: new Date().toISOString() };
 }
 // Store: provider-private { get(), set(value) } for this trigger's pending creation.
 // Returns { owned, secret }; the caller stores `secret` in provider-private state.
 async function activate(auth, url, group, subscriptionKey, transport, provider, store) {
+  messagingOrigin(auth.region);
   const target = callback(url);
   let pending = await store.get();
-  if (!pending || pending.url !== target || pending.group !== group || pending.subscriptionKey !== subscriptionKey || typeof pending.nonce !== 'string' || !NONCE.test(pending.nonce)) {
-    pending = creation(target, group, subscriptionKey);
+  if (pending && (pending.url !== target || pending.region !== auth.region || pending.group !== group || pending.subscriptionKey !== subscriptionKey || typeof pending.nonce !== 'string' || !NONCE.test(pending.nonce) || typeof pending.startedAt !== 'string' || !Number.isFinite(Date.parse(pending.startedAt)) || Date.parse(pending.startedAt) > Date.now() + 60_000)) throw new IntegrationError('subscription_requires_reconciliation');
+  if (pending && Date.now() - Date.parse(pending.startedAt) >= 23 * 60 * 60 * 1000) {
+    // Expiry forbids another create, but a read may prove the original effect.
+    // Missing, changed or ambiguous inventory never clears an uncertain nonce.
+    const existing = await find(auth, target, group, subscriptionKey, transport, provider);
+    if (!existing) throw new IntegrationError('subscription_requires_reconciliation');
+    await store.set(null);
+    throw new IntegrationError('signing_secret_unavailable');
   }
+  if (!pending) pending = creation(target, group, subscriptionKey, auth.region);
   // Save before the create so an uncertain retry of this activation sends the same key.
   await store.set(pending);
   let result;
   try { result = await subscribe(auth, target, group, subscriptionKey, transport, provider, pending.nonce); }
   catch (error) {
-    // The receipt names a confirmed-deleted webhook. The next activation needs a new nonce.
-    if (error.code === 'subscription_receipt_deleted') await store.set(null);
+    // Clear a spent nonce only when the previous create target is established.
+    if (error.code === 'subscription_receipt_deleted' || error.code === 'signing_secret_unavailable') await store.set(null);
     throw error;
   }
   await store.set(null);
   return result;
 }
-async function unsubscribe(auth, id, url, group, subscriptionKey, transport, provider, recordedMarker) {
-  const path = `/platform/projects/${segment(auth.projectId, 'project_id')}/webhooks/${segment(id, 'webhook_id')}`;
+async function unsubscribe(auth, id, url, group, subscriptionKey, transport, provider, recordedMarker, recordedRegion) {
+  if (recordedRegion !== undefined && recordedRegion !== auth.region) throw new IntegrationError('subscription_ownership_mismatch');
+  // Cleanup only: the accepted pre-rename trigger stored this exact group and
+  // filter set. It never enters registration, authentication or event emission.
+  let cleanupTypes;
+  if (group === 'numberState') {
+    required(subscriptionKey, 'subscription_key');
+    if (subscriptionKey.length > 200) throw new IntegrationError('subscription_ownership_mismatch');
+    // Like current-group cleanup, ownership comes from the private receipt and
+    // the live project/callback/filter/header checks, even after token rotation.
+    if (typeof recordedMarker !== 'string' || !/^X-Polymorfa-Integration-Token-[a-f0-9]{24}$/i.test(recordedMarker)) throw new IntegrationError('subscription_ownership_mismatch');
+    cleanupTypes = ['session.status', 'session.connected', 'session.logged_out'];
+  } else if (!events[group]) throw new IntegrationError('invalid_event_group');
+  const path = `/v1/projects/${segment(auth.projectId, 'project_id')}/webhooks/${segment(id, 'webhook_id')}`;
   let hook;
   try { hook = (await call(auth, transport, provider, 'GET', path)).data; }
   catch (error) { if (error.status === 404) return; throw error; }
   // Disabled hooks remain owned and may be deleted; all other ownership checks still apply.
-  if (!owns({ ...hook, enabled: true }, auth, url, group, subscriptionKey, recordedMarker)) throw new IntegrationError('subscription_ownership_mismatch');
+  if (!owns({ ...hook, enabled: true }, auth, url, group, subscriptionKey, recordedMarker, cleanupTypes)) throw new IntegrationError('subscription_ownership_mismatch');
   await call(auth, transport, provider, 'DELETE', path, undefined, `integration-delete-${id}`);
 }
 function authenticate(auth, group, subscriptionKey, incomingHeaders, prefixes = ['']) {
@@ -159,8 +164,8 @@ function verify(secret, rawBody, incomingHeaders, prefixes = ['']) {
   return timingSafeEqual(Buffer.from(entries[0][1]), Buffer.from(expected));
 }
 function envelope(body, group) {
-  if (!events[group] || !body || typeof body !== 'object' || Array.isArray(body) || typeof body.id !== 'string' || !body.id || typeof body.session !== 'string' || !body.session || typeof body.timestamp !== 'string' || !Number.isFinite(Date.parse(body.timestamp)) || !events[group].types.includes(body.event) || !body.payload || typeof body.payload !== 'object' || Array.isArray(body.payload)) throw new IntegrationError('invalid_event');
+  if (!events[group] || !body || typeof body !== 'object' || Array.isArray(body) || typeof body.id !== 'string' || !body.id || typeof body.connection !== 'string' || !body.connection || typeof body.timestamp !== 'string' || !Number.isFinite(Date.parse(body.timestamp)) || !events[group].types.includes(body.event) || !body.payload || typeof body.payload !== 'object' || Array.isArray(body.payload)) throw new IntegrationError('invalid_event');
   // Copy the defined envelope only. Never export arbitrary top-level transport fields.
-  return { id: body.id, session: body.session, ...(typeof body.externalId === 'string' ? { externalId: body.externalId } : {}), timestamp: body.timestamp, event: body.event, payload: body.payload };
+  return { id: body.id, connection: body.connection, ...(typeof body.externalId === 'string' ? { externalId: body.externalId } : {}), timestamp: body.timestamp, event: body.event, payload: body.payload };
 }
 module.exports = { identity, callback, sameCallback, creationKey, creation, owns, find, subscribe, activate, unsubscribe, authenticate, verify, validSecret, envelope };

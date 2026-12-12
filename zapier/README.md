@@ -4,7 +4,7 @@ The native integration source passes local schema validation. No Zapier app has
 been registered, uploaded, promoted or listed by this repository.
 
 Use a restricted project token and its project UUID. Connection testing requires
-`sessions:read`. Sends/reactions require `messages:write`, template lookup
+`connections:read`. Sends/reactions require `messages:write`, template lookup
 `templates:read`, and REST Hook lifecycle `webhooks:read` plus `webhooks:manage`.
 
 Actions preserve the public Polymorfa response envelope. A 202 response is an
@@ -24,19 +24,22 @@ says those headers, other than Content-Type and Content-Length, arrive with an
 `Http-` prefix in Camel-Case. The receiver accepts that form or the plain name,
 exactly once. Confirm it on a real REST Hook delivery before review.
 
-Each delivery must carry a valid `X-Webhook-Signature` header, an HMAC-SHA256 of
-the exact raw request body made with the endpoint's signing secret. The trigger
-checks it against the raw bytes before parsing the body, and also checks its
-marker header. A missing, duplicate or invalid signature, a missing raw body or
-a missing stored secret rejects the delivery. The REST Hook's signing secret is
-kept in `bundle.subscribeData` and never emitted. Activation returns the secret from the create response, or rotates it
-(zero overlap) when the webhook already exists, so activating a trigger replaces
-any earlier secret for that webhook.
+Select the project's region, Europe or Brazil, in the connection. The adapter
+sends requests to that region's Messaging API under `/v1`.
 
-Triggers saved before signature verification have no stored secret and reject
-every delivery. Turn the Zap off and on again to rotate and store a fresh secret.
-Rotating the endpoint's signing secret in the Polymorfa Console also invalidates
-the stored secret and rejects deliveries until the trigger is reactivated.
+The trigger checks its marker header and verifies `X-Webhook-Signature`, the
+HMAC-SHA256 of the original JSON body. It uses the verified bytes for the event
+and rejects deliveries with missing or invalid verification data. The trigger
+saves the one-time signing secret from webhook creation as authenticated ciphertext in Zapier subscription data. The adapter uses the
+project token to protect the secret because Zapier may include the subscription
+record in diagnostics.
+
+If a webhook exists but its signing secret is unavailable, activation stops.
+Check the project, region, callback and event filters in Polymorfa before
+removing the owned endpoint, then activate the trigger to create a new one.
+This also applies to existing triggers after a signing-secret rotation.
+For an uncertain create with no confirmed endpoint, reconcile it before
+starting over.
 
 The signature is checked against `bundle.rawRequest.content`. If Zapier does not
 provide the raw body, or does not pass `subscribeData` to `perform`, every delivery
@@ -54,4 +57,4 @@ Record the approved Beta/Public status and actual directory URL. Do not submit a
 duplicate app or promote a version merely because local validation passes.
 
 Zapier has its own execution, retention and billing. Its processing location is
-separate from the Polymorfa region selected for a Number.
+separate from the Polymorfa region selected for a Connection.

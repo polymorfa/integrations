@@ -73,11 +73,17 @@ creation key. This is a change before the first release; no migration is implied
 Keep API credentials in each provider's credential store. Webhook receivers use
 an authenticated per-subscription header supported by the public subscription
 contract. A stable unique subscription key determines its private verifier.
-Reactivation reuses its owned hook; another callback cannot reuse the key while
-that hook exists. Changing a verifier or connection requires explicit lifecycle
-and rotation testing. The adapters never emit signing secrets or add a relay. n8n, Zapier and Pipedream also verify `X-Webhook-Signature` over the raw body
-with the endpoint's signing secret, which `hooks.activate` returns separately and
-the adapter stores privately; Make cannot read the raw body and keeps the marker.
+Another callback cannot reuse the key while its owned hook exists. n8n, Zapier
+and Pipedream verify `X-Webhook-Signature` over the original body. They save the
+signing secret from the accepted create receipt. Zapier keeps it encrypted in
+subscription data. An absent secret needs explicit reconciliation. The adapters
+never rotate or delete an endpoint to recover an uncertain activation. Make
+receives parsed JSON and keeps marker authentication.
+
+Use the EU or Brazil Messaging origin and `/v1` routes. The pinned snapshots
+retain the producer's historical route names for SDK comparison. The adapter
+maps the allowlisted operations to their regional routes. Check the deployed
+regional routes and authorized credentials before provider acceptance.
 
 All delivery channels can repeat events. Use the event ID in downstream dedupe
 storage and a stable business key for effects. Zapier and Pipedream also use that

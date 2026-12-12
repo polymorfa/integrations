@@ -1,5 +1,6 @@
 // Generated from shared/catalog.cjs.
 import polymorfa from '../../polymorfa.app.mjs';
+import core from '../../common/core.cjs';
 export default {
   key: "polymorfa-callEnded", name: "Call Ended", description: "Triggers when a call ends.",
   version: '0.1.0', type: 'source', dedupe: 'unique',
@@ -8,11 +9,13 @@ export default {
   hooks: {
     async activate() {
       const store = { get: () => this.db.get('pendingCreation'), set: value => this.db.set('pendingCreation', value || null) };
+      this.db.set('signingSecret', null);
       const { owned, secret } = await this.polymorfa.activate(undefined, this.http.endpoint, "callEnded", this.subscriptionKey, store);
       this.db.set('ownedSubscription', owned);
       this.db.set('signingSecret', secret);
     },
     async deactivate() {
+      if (this.db.get('pendingCreation')) throw new core.IntegrationError('subscription_requires_reconciliation');
       const owned = this.db.get('ownedSubscription');
       if (owned) { await this.polymorfa.unsubscribe(undefined, owned); this.db.set('ownedSubscription', null); }
       this.db.set('signingSecret', null);
@@ -22,7 +25,7 @@ export default {
   async run(event) {
     if (!this.polymorfa.authenticate("callEnded", this.subscriptionKey, event.headers) || !this.polymorfa.verify(this.db.get('signingSecret'), event.bodyRaw, event.headers)) { this.http.respond({ status: 401 }); return; }
     let data;
-    try { data = this.polymorfa.envelope(event.body, "callEnded"); } catch { this.http.respond({ status: 400 }); return; }
+    try { data = this.polymorfa.envelope(JSON.parse(event.bodyRaw), "callEnded"); } catch { this.http.respond({ status: 400 }); return; }
     this.$emit(data, { id: data.id, summary: data.event, ts: Date.parse(data.timestamp) });
     this.http.respond({ status: 200 });
   },

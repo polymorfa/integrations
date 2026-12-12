@@ -4,13 +4,18 @@ class IntegrationError extends Error {
     // A write that ended in a server error or is still running has an uncertain outcome, whatever its code.
     const uncertain = /unknown|reconciliation/.test(code) || code === 'idempotency_in_progress' || (write && status >= 500);
     const wait = retryAfter !== undefined ? ` Wait at least ${retryAfter} seconds; preserve the same key and start time.` : '';
-    const recovery = code === 'signing_secret_unavailable' ? ' Polymorfa did not provide a signing secret. Check that the API key has webhooks:manage, then deactivate and reactivate the trigger.' : code === 'signing_secret_rotation_requires_reconciliation' ? ' The secret rotation outcome is unknown. Deactivate and reactivate the trigger to rotate again.' : code === 'idempotency_completed' ? ' The original write completed. Recover its original result; do not send again with a new key.' : code === 'subscription_receipt_deleted' ? ' The webhook created by this activation was deleted. Activate the trigger again to register a new one.' : uncertain ? ' Reconcile the original write before retrying. Keep its key and start time.' + wait : wait;
+    const recovery = code === 'signing_secret_unavailable' ? ' Review the matching webhook in Polymorfa. After confirming it belongs to this trigger, remove it and activate the trigger again.' : code === 'invalid_region' ? ' Select Europe or Brazil for the project connection.' : code === 'idempotency_completed' ? ' The original write completed. Recover its original result; do not send again with a new key.' : code === 'subscription_receipt_deleted' ? ' The webhook created by this activation was deleted. Activate the trigger again to register a new one.' : uncertain ? ' Reconcile the original write before retrying. Keep its key and start time.' + wait : wait;
     super(`Polymorfa ${code}${status ? ` (HTTP ${status})` : ''}${requestId ? `. Request: ${requestId}` : ''}.${recovery}`);
     this.name = 'IntegrationError'; this.code = code; this.status = status;
     this.requestId = requestId; this.retryAfter = retryAfter;
   }
 }
-const ORIGIN = 'https://api.polymorfa.com', VERSION = '2026-09-22', MAX_WRITE_AGE = 82800000;
+function messagingOrigin(region) {
+  if (region === 'eu') return 'https://eu.messaging.polymorfa.com';
+  if (region === 'br') return 'https://br.messaging.polymorfa.com';
+  throw new IntegrationError('invalid_region');
+}
+const VERSION = '2026-09-22', MAX_WRITE_AGE = 3300000;
 function required(value, name) {
   if (typeof value !== 'string' || !value.trim()) throw new IntegrationError(`invalid_${name}`);
   return value;
@@ -19,6 +24,10 @@ function segment(value, name) {
   required(value, name);
   if (!/^[A-Za-z0-9_-]{1,256}$/.test(value)) throw new IntegrationError(`invalid_${name}`);
   return value;
+}
+function connectionSegment(value) {
+  if (typeof value !== 'string' || !/^[A-Za-z0-9._-]{1,64}$/.test(value) || value === '.' || value === '..') throw new IntegrationError('invalid_connection');
+  return encodeURIComponent(value);
 }
 function headers(auth, provider) {
   const token = required(auth.apiKey, 'project_token');
@@ -34,10 +43,11 @@ function writeHeaders(p, now = Date.now()) {
   return { 'Idempotency-Key': key };
 }
 function buildRequest(action, p, auth, provider = 'integration', now) {
+  const origin = messagingOrigin(auth.region);
   let r;
-  if (['sendText', 'sendTemplate', 'sendMedia', 'react'].includes(action)) r = { method: 'POST', url: `${ORIGIN}/messaging/${segment(p.session, 'number')}/messages/${action === 'react' ? 'react' : 'send'}`, body: iml.polymorfaBody(action, p) };
-  else if (action === 'listNumbers') r = { method: 'GET', url: ORIGIN + '/platform/sessions', query: { projectId: auth.projectId } };
-  else if (action === 'listTemplates') r = { method: 'GET', url: `${ORIGIN}/messaging/projects/${segment(p.projectSlug, 'project_slug')}/templates` };
+  if (['sendText', 'sendTemplate', 'sendMedia', 'react'].includes(action)) r = { method: 'POST', url: `${origin}/v1/${connectionSegment(p.connection)}/messages/${action === 'react' ? 'react' : 'send'}`, body: iml.polymorfaBody(action, p) };
+  else if (action === 'listConnections') r = { method: 'GET', url: origin + '/v1/connections', query: { projectId: auth.projectId } };
+  else if (action === 'listTemplates') r = { method: 'GET', url: `${origin}/v1/projects/${segment(p.projectSlug, 'project_slug')}/templates` };
   else if (action === 'apiRequest') r = iml.polymorfaAdvanced(p, auth);
   else throw new IntegrationError('unknown_action');
   r.headers = { ...headers(auth, provider), ...(r.method === 'POST' ? writeHeaders(p, now) : {}) };

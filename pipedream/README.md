@@ -5,9 +5,9 @@ record has been requested and no registry PR has been submitted. The app slug
 `polymorfa` is the requested identifier; its actual assignment is provider-owned.
 
 The requested custom authentication fields are `api_key` (a secret project token)
-and `project_id` (its project UUID). Verify credentials through
-`GET /platform/sessions?projectId=...` with the accepted `Polymorfa-Version`.
-This needs `sessions:read`. Restrict each connection's remaining scopes to its
+`project_id` (its project UUID), and `region` (`eu` or `br`). Verify credentials through
+`GET /v1/connections?projectId=...` with the accepted `Polymorfa-Version`.
+This needs `connections:read`. Restrict each connection's remaining scopes to its
 actions and hooks. Never use dashboard cookies or client-token impersonation.
 
 Each native action uses `polymorfa.app.mjs` and the provider's Axios helper with
@@ -16,19 +16,20 @@ verifier and emits the public event envelope with `id` as its native dedupe key.
 Confirm lifecycle, log redaction, Connect actions/events and MCP tools on the real
 assigned app record before acceptance.
 
-Each delivery must carry a valid `X-Webhook-Signature` header, an HMAC-SHA256 of
-the exact raw request body made with the endpoint's signing secret. The trigger
-checks it against the raw bytes before parsing the body, and also checks its
-marker header. A missing, duplicate or invalid signature, a missing raw body or
-a missing stored secret rejects the delivery. The source's signing secret is
-kept in `$.service.db` and never emitted. Activation returns the secret from the create response, or rotates it
-(zero overlap) when the webhook already exists, so activating a trigger replaces
-any earlier secret for that webhook.
+Select the project's region, Europe or Brazil, in the connection. The adapter
+sends requests to that region's Messaging API under `/v1`.
 
-Triggers saved before signature verification have no stored secret and reject
-every delivery. Deactivate and redeploy (activate again) the source to rotate and store a fresh secret.
-Rotating the endpoint's signing secret in the Polymorfa Console also invalidates
-the stored secret and rejects deliveries until the trigger is reactivated.
+The trigger checks its marker header and verifies `X-Webhook-Signature`, the
+HMAC-SHA256 of the original JSON body. It uses the verified bytes for the event
+and rejects deliveries with missing or invalid verification data. The trigger
+saves the one-time signing secret from webhook creation in the source’s private service database.
+
+If a webhook exists but its signing secret is unavailable, activation stops.
+Check the project, region, callback and event filters in Polymorfa before
+removing the owned endpoint, then activate the trigger to create a new one.
+This also applies to existing triggers after a signing-secret rotation.
+For an uncertain create with no confirmed endpoint, reconcile it before
+starting over.
 
 The signature is checked against `event.bodyRaw`. A delivery without it is
 rejected. This field name comes from Pipedream's HTTP source documentation and is
@@ -43,4 +44,4 @@ Examples target Connect action/tool/event use. Do not create recipes around the
 Workflows builder scheduled to retire on March 31, 2027.
 
 Pipedream processing has its own residency and retention. Do not imply that a
-Polymorfa EU/Brazil Number places external component execution in that region.
+Polymorfa EU/Brazil Connection places external component execution in that region.
