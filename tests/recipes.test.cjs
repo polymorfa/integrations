@@ -49,7 +49,7 @@ test('the imported order recipe uses supported action fields and sends its stabl
   const context = { getCredentials: async () => fake.auth, getInputData: () => [validated], getNodeParameter: (k, i, fallback) => params[k] ?? fallback, getNode: () => ({ name: send.name }), helpers: { httpRequest: async request => { calls.push(request); return { statusCode: 200, body: { success: true, data: { id: '739182640518204' } }, headers: {} }; } } };
   await new Polymorfa().execute.call(context);
   assert.equal(calls.length, 1);
-  assert.equal(new URL(calls[0].url).pathname, '/messaging/stable-session-id/messages/send');
+  assert.equal(new URL(calls[0].url).pathname, '/v1/stable-session-id/messages/send');
   assert.equal(calls[0].headers['Idempotency-Key'], params.idempotencyKey);
   assert.deepEqual(calls[0].body.conversation, { phoneNumber: order.recipient });
   assert.equal(params.writeCreatedAt, order.notificationStartedAt);

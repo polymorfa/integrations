@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- n8n, Zapier and Pipedream verify the webhook signature over the original
+  request body. An existing endpoint without a saved signing secret requires
+  reconciliation before the trigger can receive events. Make uses its marker
+  check because its webhook interface provides parsed JSON.
+- Select Europe or Brazil in the adapter connection to send requests to the
+  project's regional Messaging API.
+
 - Rename WhatsApp account inputs, lookups and state triggers to Connections on
   n8n, Make, Zapier and Pipedream, including recipes and generated interfaces.
 - Use `connection` event envelopes, `connection.*` lifecycle events,

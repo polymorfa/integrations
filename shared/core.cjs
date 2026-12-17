@@ -1,6 +1,5 @@
 'use strict';
 
-const ORIGIN = 'https://api.polymorfa.com';
 const VERSION = '2026-09-22';
 const MAX_MEDIA_BYTES = 4 * 1024 * 1024;
 const MAX_WRITE_AGE = 55 * 60 * 1000;
@@ -9,11 +8,16 @@ class IntegrationError extends Error {
     // A write that ended in a server error or is still running has an uncertain outcome, whatever its code.
     const uncertain = /unknown|reconciliation/.test(code) || code === 'idempotency_in_progress' || (write && status >= 500);
     const wait = retryAfter !== undefined ? ` Wait at least ${retryAfter} seconds; preserve the same key and start time.` : '';
-    const recovery = code === 'idempotency_completed' ? ' The original write completed. Recover its original result; do not send again with a new key.' : code === 'subscription_receipt_deleted' ? ' The webhook created by this activation was deleted. Activate the trigger again to register a new one.' : uncertain ? ' Reconcile the original write before retrying. Keep its key and start time.' + wait : wait;
+    const recovery = code === 'signing_secret_unavailable' ? ' Review the matching webhook in Polymorfa. After confirming it belongs to this trigger, remove it and activate the trigger again.' : code === 'invalid_region' ? ' Select Europe or Brazil for the project connection.' : code === 'idempotency_completed' ? ' The original write completed. Recover its original result; do not send again with a new key.' : code === 'subscription_receipt_deleted' ? ' The webhook created by this activation was deleted. Activate the trigger again to register a new one.' : uncertain ? ' Reconcile the original write before retrying. Keep its key and start time.' + wait : wait;
     super(`Polymorfa ${code}${status ? ` (HTTP ${status})` : ''}${requestId ? `. Request: ${requestId}` : ''}.${recovery}`);
     this.name = 'IntegrationError'; this.code = code; this.status = status;
     this.requestId = requestId; this.retryAfter = retryAfter;
   }
+}
+function messagingOrigin(region) {
+  if (region === 'eu') return 'https://eu.messaging.polymorfa.com';
+  if (region === 'br') return 'https://br.messaging.polymorfa.com';
+  throw new IntegrationError('invalid_region');
 }
 function required(value, name) {
   if (typeof value !== 'string' || !value.trim()) throw new IntegrationError(`invalid_${name}`);
@@ -103,13 +107,14 @@ function advanced(p, auth) {
     const keys = path.endsWith('/react') ? ['conversation', 'id', 'reaction'] : ['conversation', 'isForwarded', 'mentions', 'quotedMessage', 'content'];
     if (Object.keys(body).some(k => !keys.includes(k))) throw new IntegrationError('unsupported_request_field');
   }
-  return { method, url: ORIGIN + path, ...(body ? { body } : {}), ...(path === '/platform/connections' ? { query: { projectId: auth.projectId } } : {}) };
+  return { method, url: messagingOrigin(auth.region) + path.replace(/^\/(platform|messaging)(?=\/)/, '/v1'), ...(body ? { body } : {}), ...(path === '/platform/connections' ? { query: { projectId: auth.projectId } } : {}) };
 }
 function buildRequest(action, p, auth, provider = 'integration', now) {
+  const origin = messagingOrigin(auth.region);
   let r;
-  if (['sendText', 'sendTemplate', 'sendMedia', 'react'].includes(action)) r = { method: 'POST', url: `${ORIGIN}/messaging/${connectionSegment(p.connection)}/messages/${action === 'react' ? 'react' : 'send'}`, body: messageBody(action, p) };
-  else if (action === 'listConnections') r = { method: 'GET', url: ORIGIN + '/platform/connections', query: { projectId: auth.projectId } };
-  else if (action === 'listTemplates') r = { method: 'GET', url: `${ORIGIN}/messaging/projects/${segment(p.projectSlug, 'project_slug')}/templates` };
+  if (['sendText', 'sendTemplate', 'sendMedia', 'react'].includes(action)) r = { method: 'POST', url: `${origin}/v1/${connectionSegment(p.connection)}/messages/${action === 'react' ? 'react' : 'send'}`, body: messageBody(action, p) };
+  else if (action === 'listConnections') r = { method: 'GET', url: origin + '/v1/connections', query: { projectId: auth.projectId } };
+  else if (action === 'listTemplates') r = { method: 'GET', url: `${origin}/v1/projects/${segment(p.projectSlug, 'project_slug')}/templates` };
   else if (action === 'apiRequest') r = advanced(p, auth);
   else throw new IntegrationError('unknown_action');
   r.headers = { ...headers(auth, provider), ...(r.method === 'POST' ? writeHeaders(p, now) : {}) };
@@ -138,4 +143,4 @@ async function execute(action, p, auth, transport, provider, now) {
   try { response = await transport(request); } catch { throw new IntegrationError(request.method === 'GET' ? 'network_error' : 'outcome_unknown'); }
   return parseResponse({ ...response, method: request.method });
 }
-module.exports = { ORIGIN, VERSION, MAX_MEDIA_BYTES, MAX_WRITE_AGE, IntegrationError, required, segment, connectionSegment, object, conversation, advanced, headers, writeHeaders, messageBody, buildRequest, parseResponse, execute };
+module.exports = { messagingOrigin, VERSION, MAX_MEDIA_BYTES, MAX_WRITE_AGE, IntegrationError, required, segment, connectionSegment, object, conversation, advanced, headers, writeHeaders, messageBody, buildRequest, parseResponse, execute };

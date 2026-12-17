@@ -1,5 +1,5 @@
 {
-  "baseUrl": "https://api.polymorfa.com",
+  "followRedirect": false,
   "headers": {
     "Authorization": "Bearer {{connection.apiKey}}",
     "Polymorfa-Version": "2026-09-22",

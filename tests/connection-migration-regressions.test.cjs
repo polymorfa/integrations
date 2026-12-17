@@ -24,7 +24,7 @@ test('messaging retries stop before the API one-hour receipt expires', () => {
 });
 test('only Connection selectors accept the canonical dotted name and 64-character boundary', () => {
   for (const connection of ['sales.eu', 'a', 'a'.repeat(64)]) {
-    assert.ok(core.buildRequest('sendText', { ...input, connection }, auth, 'test', now).url.endsWith(`/messaging/${connection}/messages/send`));
+    assert.ok(core.buildRequest('sendText', { ...input, connection }, auth, 'test', now).url.endsWith(`/v1/${connection}/messages/send`));
     assert.ok(core.buildRequest('apiRequest', { ...input, method: 'POST', path: `/messaging/${connection}/messages/send`, requestBody: { content: { text: 'Synthetic' } } }, auth, 'test', now));
   }
   for (const connection of ['.', '..', 'a'.repeat(65), 'sales/eu', 'sales%2Feu', 'sales\\eu']) assert.throws(() => core.buildRequest('sendText', { ...input, connection }, auth, 'test', now));
@@ -45,7 +45,7 @@ test('Make uses the same dotted Connection validation and bounded retry policy',
   const iml = {};
   for (const name of ['polymorfaBody', 'polymorfaAdvanced', 'polymorfaRequest']) iml[name] = vm.runInNewContext(`(${readFileSync(`make/functions/${name}.js`, 'utf8')})`, { Buffer, iml });
   const p = { ...input, writeCreatedAt: new Date(Date.now() - 54 * 60_000).toISOString() };
-  assert.equal(iml.polymorfaRequest('sendText', p, auth).url, 'https://api.polymorfa.com/messaging/sales.eu/messages/send');
+  assert.equal(iml.polymorfaRequest('sendText', p, auth).url, 'https://eu.messaging.polymorfa.com/v1/sales.eu/messages/send');
   assert.throws(() => iml.polymorfaRequest('sendText', { ...p, writeCreatedAt: new Date(Date.now() - 60 * 60_000).toISOString() }, auth), e => e.code === 'write_requires_reconciliation');
 });
 test('retained Number trigger receipts can only remove their exact owned legacy webhook', async () => {
@@ -73,7 +73,7 @@ test('Pipedream preserves unresolved legacy activation state when deactivation c
 
 test('unknown webhook activation age preserves its original identity without dispatch', async () => {
   for (const startedAt of [undefined, 'invalid']) {
-    const pending = { nonce: '11111111-1111-4111-8111-111111111111', group: 'messageReceived', url: 'https://example.com/synthetic', subscriptionKey: 'source-1', startedAt };
+    const pending = { nonce: '11111111-1111-4111-8111-111111111111', region: 'eu', group: 'messageReceived', url: 'https://example.com/synthetic', subscriptionKey: 'source-1', startedAt };
     const before = JSON.stringify(pending);
     let called = false;
     await assert.rejects(hooks.activate(auth, pending.url, pending.group, pending.subscriptionKey, () => { called = true; }, 'test', { get: () => pending, set: () => { throw new Error('must preserve pending'); } }), e => e.code === 'subscription_requires_reconciliation');

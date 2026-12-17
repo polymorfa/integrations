@@ -11,7 +11,7 @@ for (const file of readdirSync('make/functions')) {
   assert.ok(text.length <= 5000);
   const name = file.slice(0, -3); iml[name] = vm.runInNewContext(`(${text})`, { Buffer, iml });
 }
-const auth = { apiKey: 'synthetic-token', projectId: '11111111-1111-4111-8111-111111111111' };
+const auth = { region: 'eu', apiKey: 'synthetic-token', projectId: '11111111-1111-4111-8111-111111111111' };
 test('Make function output matches the shared public request across text, media and advanced calls', () => {
   const p = { connection: '739182640518203', recipientType: 'id', recipient: '739182640518204', text: 'Synthetic', idempotencyKey: 'synthetic-write-1', writeCreatedAt: new Date().toISOString() };
   for (const [action, extra] of [['sendText', {}], ['sendMedia', { mediaType: 'file', mediaSource: 'base64', media: 'AAECAw==' }], ['sendMedia', { mediaType: 'image', mediaSource: 'url', media: 'https://example.com/synthetic.png' }], ['apiRequest', { method: 'GET', path: '/platform/connections' }]]) {
@@ -124,7 +124,7 @@ test('Make hook lookup matches shared find over the same inventories, including 
 test('Make attach and detach steps turn a webhook off and on again without a duplicate', async () => {
   const { server } = require('./fake-webhooks.cjs'); const s = server(auth);
   const hookUrl = 'https://hook.eu1.make.com/synthetic';
-  const base = 'https://api.polymorfa.com/platform/projects/' + auth.projectId + '/webhooks';
+  const base = 'https://eu.messaging.polymorfa.com/v1/projects/' + auth.projectId + '/webhooks';
   const headers = extra => ({ Authorization: 'Bearer ' + auth.apiKey, ...extra });
   const attach = async () => {
     const list = (await s.request({ method: 'GET', url: base, headers: headers() })).body;

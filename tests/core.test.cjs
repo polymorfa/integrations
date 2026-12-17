@@ -9,7 +9,7 @@ const spec = require('../contracts/openapi.messaging.json');
 const ajv = new Ajv({ strict: false, allErrors: true }); addFormats(ajv);
 ajv.addSchema(spec, 'messaging');
 const now = Date.parse('2026-11-01T12:00:00Z');
-const auth = { apiKey: 'synthetic-project-token-not-a-credential', projectId: '11111111-1111-4111-8111-111111111111' };
+const auth = { region: 'eu', apiKey: 'synthetic-project-token-not-a-credential', projectId: '11111111-1111-4111-8111-111111111111' };
 const input = { connection: '739182640518203', recipientType: 'id', recipient: '9007199254740993123', text: 'An order is ready.', idempotencyKey: 'order-123-notification-1', writeCreatedAt: '2026-11-01T11:59:00Z' };
 
 test('valid base64 media through the decoded limit does not exhaust the regex stack', () => {
@@ -34,7 +34,7 @@ test('non-JSON gateway failures retain uncertain-write recovery and safe retry m
 });
 test('text/reply preserves opaque IDs, version, credential and logical-write identity', () => {
   const r = core.buildRequest('sendText', { ...input, quotedMessageId: '9007199254740993124' }, auth, 'test', now);
-  assert.equal(r.url, 'https://api.polymorfa.com/messaging/739182640518203/messages/send');
+  assert.equal(r.url, 'https://eu.messaging.polymorfa.com/v1/739182640518203/messages/send');
   assert.deepEqual(r.body, { conversation: { id: '9007199254740993123' }, content: { text: input.text }, quotedMessage: { id: '9007199254740993124' } });
   assert.equal(r.headers['Idempotency-Key'], input.idempotencyKey); assert.equal(r.headers['Polymorfa-Version'], '2026-09-22');
   assert.equal(r.headers.Authorization, `Bearer ${auth.apiKey}`);

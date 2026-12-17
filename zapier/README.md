@@ -24,6 +24,27 @@ says those headers, other than Content-Type and Content-Length, arrive with an
 `Http-` prefix in Camel-Case. The receiver accepts that form or the plain name,
 exactly once. Confirm it on a real REST Hook delivery before review.
 
+Select the project's region, Europe or Brazil, in the connection. The adapter
+sends requests to that region's Messaging API under `/v1`.
+
+The trigger checks its marker header and verifies `X-Webhook-Signature`, the
+HMAC-SHA256 of the original JSON body. It uses the verified bytes for the event
+and rejects deliveries with missing or invalid verification data. The trigger
+saves the one-time signing secret from webhook creation as authenticated ciphertext in Zapier subscription data. The adapter uses the
+project token to protect the secret because Zapier may include the subscription
+record in diagnostics.
+
+If a webhook exists but its signing secret is unavailable, activation stops.
+Check the project, region, callback and event filters in Polymorfa before
+removing the owned endpoint, then activate the trigger to create a new one.
+This also applies to existing triggers after a signing-secret rotation.
+For an uncertain create with no confirmed endpoint, reconcile it before
+starting over.
+
+The signature is checked against `bundle.rawRequest.content`. If Zapier does not
+provide the raw body, or does not pass `subscribeData` to `perform`, every delivery
+is rejected. Confirm both on a real REST Hook delivery before review.
+
 Validate without contacting Zapier's style service:
 
 ```sh

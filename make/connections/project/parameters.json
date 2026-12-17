@@ -10,5 +10,21 @@
     "type": "text",
     "label": "Project ID",
     "required": true
+  },
+  {
+    "name": "region",
+    "type": "select",
+    "label": "Project region",
+    "required": true,
+    "options": [
+      {
+        "label": "Europe",
+        "value": "eu"
+      },
+      {
+        "label": "Brazil",
+        "value": "br"
+      }
+    ]
   }
 ]

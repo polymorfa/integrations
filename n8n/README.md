@@ -44,6 +44,21 @@ Webhook subscriptions are project-wide. Filtering a workflow after receipt does
 not prevent disclosure to n8n. Dedupe by event `id` before downstream effects;
 repeated delivery is possible. Delete/disable the owned webhook before revoking its credential.
 
+Select the project's region, Europe or Brazil, in the connection. The adapter
+sends requests to that region's Messaging API under `/v1`.
+
+The trigger checks its marker header and verifies `X-Webhook-Signature`, the
+HMAC-SHA256 of the original JSON body. It uses the verified bytes for the event
+and rejects deliveries with missing or invalid verification data. The trigger
+saves the one-time signing secret from webhook creation in workflow static data.
+
+If a webhook exists but its signing secret is unavailable, activation stops.
+Check the project, region, callback and event filters in Polymorfa before
+removing the owned endpoint, then activate the trigger to create a new one.
+This also applies to existing triggers after a signing-secret rotation.
+For an uncertain create with no confirmed endpoint, reconcile it before
+starting over.
+
 n8n executes your workflow under its own hosting and retention settings. Choosing
 a Polymorfa EU or Brazil region does not place n8n's processing in that region.
 Test with synthetic data and check the platform's logs before release.
