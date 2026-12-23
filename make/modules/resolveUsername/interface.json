@@ -1,0 +1,39 @@
+[
+  {
+    "name": "success",
+    "label": "success",
+    "type": "boolean"
+  },
+  {
+    "name": "data",
+    "label": "data",
+    "type": "collection",
+    "spec": [
+      {
+        "name": "id",
+        "label": "id",
+        "type": "text"
+      },
+      {
+        "name": "phoneNumber",
+        "label": "phoneNumber",
+        "type": "text"
+      },
+      {
+        "name": "bsuid",
+        "label": "bsuid",
+        "type": "text"
+      },
+      {
+        "name": "username",
+        "label": "username",
+        "type": "text"
+      },
+      {
+        "name": "keyRequired",
+        "label": "keyRequired",
+        "type": "boolean"
+      }
+    ]
+  }
+]

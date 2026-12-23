@@ -4,6 +4,7 @@ import core from '../../common/core.cjs';
 export default {
   key: "polymorfa-messageReceived", name: "New Message", description: "Triggers when a message is received.",
   version: '0.1.0', type: 'source', dedupe: 'unique',
+  sampleEmit: {"id":"0190f2a4-6c1e-7b9d-9f3a-2e8c4d5b6a71","connection":"739182640518203","timestamp":"2026-11-01T12:00:00.000Z","event":"message.received","payload":{"id":"739182640518204","whatsapp_ids":{"linked_devices":"SYNTHETIC-EXAMPLE"},"conversation":{"id":"739182640518205","username":"example"},"fromMe":false,"timestamp":1793534400,"pushName":"Synthetic contact","isGroup":false,"type":"text","text":"Synthetic setup sample. No customer message was read."}},
   props: { polymorfa, db: '$.service.db', http: { type: '$.interface.http', customResponse: true },
     subscriptionKey: { type: 'string', label: 'Subscription Key', description: 'Unique stable label for this source. Events are project-wide.' } },
   hooks: {

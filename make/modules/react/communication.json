@@ -23,7 +23,9 @@
   "log": {
     "sanitize": [
       "request.headers.authorization",
-      "request.headers.idempotency-key"
+      "request.headers.idempotency-key",
+      "request.body.conversation.usernameKey",
+      "request.body.key"
     ]
   }
 }

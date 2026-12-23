@@ -12,6 +12,8 @@
       "request.headers.idempotency-key",
       "request.headers.Idempotency-Key",
       "request.body.headers",
+      "request.body.conversation.usernameKey",
+      "request.body.key",
       "response.body.data.secret",
       "response.body.data.idempotency.key"
     ]

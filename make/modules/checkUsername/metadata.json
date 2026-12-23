@@ -1,0 +1,6 @@
+{
+  "label": "Check Username Availability",
+  "description": "Checks whether a Connection can use a username and lists available alternatives.",
+  "connection": "project",
+  "type": "action"
+}

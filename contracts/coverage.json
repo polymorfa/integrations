@@ -71,6 +71,68 @@
       "scope": "webhooks:manage",
       "sdkOperation": "deleteProjectWebhook",
       "purpose": "subscription lifecycle"
+    },
+    "resolveIdentity": {
+      "contract": "messaging",
+      "method": "GET",
+      "path": "/messaging/{connection}/identities/resolve",
+      "scope": "contacts:read",
+      "sdkOperation": "resolveIdentity",
+      "purpose": "action"
+    },
+    "getProfileUsername": {
+      "contract": "messaging",
+      "method": "GET",
+      "path": "/messaging/{connection}/profile/username",
+      "scope": "profile:read",
+      "sdkOperation": "getProfileUsername",
+      "purpose": "action",
+      "sdkPending": true
+    },
+    "checkProfileUsername": {
+      "contract": "messaging",
+      "method": "GET",
+      "path": "/messaging/{connection}/profile/username/availability",
+      "scope": "profile:read",
+      "sdkOperation": "checkProfileUsername",
+      "purpose": "action",
+      "sdkPending": true
+    },
+    "setProfileUsername": {
+      "contract": "messaging",
+      "method": "PUT",
+      "path": "/messaging/{connection}/profile/username",
+      "scope": "profile:write",
+      "sdkOperation": "setProfileUsername",
+      "purpose": "action",
+      "sdkPending": true
+    },
+    "deleteProfileUsername": {
+      "contract": "messaging",
+      "method": "DELETE",
+      "path": "/messaging/{connection}/profile/username",
+      "scope": "profile:write",
+      "sdkOperation": "deleteProfileUsername",
+      "purpose": "action",
+      "sdkPending": true
+    },
+    "setProfileUsernameKey": {
+      "contract": "messaging",
+      "method": "PUT",
+      "path": "/messaging/{connection}/profile/username/key",
+      "scope": "profile:write",
+      "sdkOperation": "setProfileUsernameKey",
+      "purpose": "action",
+      "sdkPending": true
+    },
+    "deleteProfileUsernameKey": {
+      "contract": "messaging",
+      "method": "DELETE",
+      "path": "/messaging/{connection}/profile/username/key",
+      "scope": "profile:write",
+      "sdkOperation": "deleteProfileUsernameKey",
+      "purpose": "action",
+      "sdkPending": true
     }
   },
   "platforms": [
@@ -81,6 +143,8 @@
   ],
   "excluded": {
     "getMessageOperation": "Absent from published public Messaging export; SDK presence is insufficient.",
-    "runFunction": "Functions deliberately absent from published public Platform export."
+    "runFunction": "Functions deliberately absent from published public Platform export.",
+    "resolveIdentity.usernameKey": "The API takes this key in the URL. A lookup of a protected username returns keyRequired; a send action accepts the key in its secret field.",
+    "apiRequest.username": "The generic call has only plain text fields and no query field. Username actions cover these operations and keep keys in secret fields."
   }
 }

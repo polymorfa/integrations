@@ -1,0 +1,12 @@
+[
+  {
+    "name": "success",
+    "label": "success",
+    "type": "boolean"
+  },
+  {
+    "name": "message",
+    "label": "message",
+    "type": "text"
+  }
+]

@@ -24,6 +24,7 @@ for (const [kind, pin] of Object.entries(source.specs)) {
   };
   for (const operation of Object.values(coverage.operations).filter(o => o.contract === kind)) {
     const op = sdk.paths?.[operation.path]?.[operation.method.toLowerCase()];
+    if (operation.sdkPending) { assert.ok(!op, `Remove sdkPending: the SDK now has ${operation.sdkOperation}`); visit(local.paths[operation.path][operation.method.toLowerCase()]); continue; }
     assert.ok(op, `Missing SDK operation ${operation.method} ${operation.path}`);
     entries[`${operation.method} ${operation.path}`] = hash(op); visit(op);
     visit(local.paths[operation.path][operation.method.toLowerCase()]);

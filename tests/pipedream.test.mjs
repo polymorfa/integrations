@@ -5,7 +5,7 @@ import hooks from '../shared/hooks.cjs';
 import { readFileSync } from 'node:fs';
 import { createHmac } from 'node:crypto';
 test('Pipedream action passes exact fields to the app request boundary', async () => {
-  const input = { connection: '739182640518203', recipientType: 'id', recipient: '9007199254740993123', text: 'Synthetic', quotedMessageId: undefined, idempotencyKey: 'write-1', writeCreatedAt: '2026-11-01T12:00:00Z' };
+  const input = { connection: '739182640518203', recipientType: 'id', recipient: '9007199254740993123', usernameKey: undefined, text: 'Synthetic', quotedMessageId: undefined, idempotencyKey: 'write-1', writeCreatedAt: '2026-11-01T12:00:00Z' };
   let call;
   const result = await action.run.call({ ...input, polymorfa: { execute: async ($, key, values) => { call = { key, values }; return { data: { id: '739182640518204' } }; } } }, { $: {} });
   assert.deepEqual(call, { key: 'sendText', values: input }); assert.equal(result.data.id, '739182640518204');

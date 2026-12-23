@@ -3,13 +3,36 @@
 const VERSION = '2026-09-22';
 const MAX_MEDIA_BYTES = 4 * 1024 * 1024;
 const MAX_WRITE_AGE = 55 * 60 * 1000;
+// `write` is true for a write that carries an idempotency key, 'repeatable' for a
+// username change that carries none, and false for a read.
+function recovery(code, status, retryAfter, write) {
+  const advice = {
+    signing_secret_unavailable: ' Review the matching webhook in Polymorfa. After confirming it belongs to this trigger, remove it and activate the trigger again.',
+    invalid_region: ' Select Europe or Brazil for the project connection.',
+    idempotency_completed: ' The original write completed. Recover its original result; do not send again with a new key.',
+    subscription_receipt_deleted: ' The webhook created by this activation was deleted. Activate the trigger again to register a new one.',
+    invalid_username: ' Use 3 to 35 characters.',
+    invalid_username_key: ' Use 4 digits, or 6 uppercase letters and digits, as text.',
+    username_not_available: ' This username is taken or WhatsApp does not allow it. Check another username.',
+    username_change_limit: ' WhatsApp limits how often a Connection can change its username. Wait before trying again.',
+    username_change_blocked: ' WhatsApp does not allow this Connection to change its username.',
+    username_not_found: ' No WhatsApp account has this username.',
+    username_key_required: ' This person protects their username with a key. Enter the correct Username Key.',
+    username_key_rate_limited: ' WhatsApp limited attempts to use this username key. Wait before trying again.',
+    operation_not_supported: ' This Connection does not support the operation. Usernames need a Linked Devices Connection.',
+  };
+  const keyed = write !== 'repeatable';
+  const wait = retryAfter === undefined ? '' : ` Wait at least ${retryAfter} seconds${keyed ? '; preserve the same key and start time' : ''}.`;
+  // These answers come before a send, so its idempotency key stays usable.
+  const unsent = write === true && /^username_(not_found|key_required|key_rate_limited)$/.test(code) ? ' Nothing was sent.' : '';
+  if (advice[code]) return advice[code] + unsent + (code.includes('username') ? wait : '');
+  // A write that ended in a server error or is still running has an uncertain outcome, whatever its code.
+  if (!/unknown|reconciliation/.test(code) && code !== 'idempotency_in_progress' && !(write && status >= 500)) return wait;
+  return (keyed ? ' Reconcile the original write before retrying. Keep its key and start time.' : ' The change may have been applied. Get the username of the Connection before trying again.') + wait;
+}
 class IntegrationError extends Error {
   constructor(code, status = 0, requestId, retryAfter, write = false) {
-    // A write that ended in a server error or is still running has an uncertain outcome, whatever its code.
-    const uncertain = /unknown|reconciliation/.test(code) || code === 'idempotency_in_progress' || (write && status >= 500);
-    const wait = retryAfter !== undefined ? ` Wait at least ${retryAfter} seconds; preserve the same key and start time.` : '';
-    const recovery = code === 'signing_secret_unavailable' ? ' Review the matching webhook in Polymorfa. After confirming it belongs to this trigger, remove it and activate the trigger again.' : code === 'invalid_region' ? ' Select Europe or Brazil for the project connection.' : code === 'idempotency_completed' ? ' The original write completed. Recover its original result; do not send again with a new key.' : code === 'subscription_receipt_deleted' ? ' The webhook created by this activation was deleted. Activate the trigger again to register a new one.' : uncertain ? ' Reconcile the original write before retrying. Keep its key and start time.' + wait : wait;
-    super(`Polymorfa ${code}${status ? ` (HTTP ${status})` : ''}${requestId ? `. Request: ${requestId}` : ''}.${recovery}`);
+    super(`Polymorfa ${code}${status ? ` (HTTP ${status})` : ''}${requestId ? `. Request: ${requestId}` : ''}.${recovery(code, status, retryAfter, write)}`);
     this.name = 'IntegrationError'; this.code = code; this.status = status;
     this.requestId = requestId; this.retryAfter = retryAfter;
   }
@@ -38,7 +61,18 @@ function object(value, name) {
   if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new IntegrationError(`invalid_${name}`);
   return parsed;
 }
+function username(value) {
+  // People write a username with or without a leading @. WhatsApp's own form has none.
+  const name = required(value, 'username').trim().replace(/^@/, '');
+  if (name.length < 3 || name.length > 35 || /[\s@]/.test(name)) throw new IntegrationError('invalid_username');
+  return name;
+}
+function usernameKey(value) {
+  if (typeof value !== 'string' || !/^(?:[0-9]{4}|[A-Z0-9]{6})$/.test(value)) throw new IntegrationError('invalid_username_key');
+  return value;
+}
 function conversation(p) {
+  if (p.recipientType === 'username') return { username: username(p.recipient), ...(p.usernameKey === undefined || p.usernameKey === null || p.usernameKey === '' ? {} : { usernameKey: usernameKey(p.usernameKey) }) };
   if (!['phoneNumber', 'id', 'bsuid'].includes(p.recipientType)) throw new IntegrationError('invalid_recipient_type');
   required(p.recipient, 'recipient');
   if (p.recipientType === 'phoneNumber' && !/^\+[1-9]\d{1,14}$/.test(p.recipient)) throw new IntegrationError('invalid_phone_number');
@@ -106,8 +140,22 @@ function advanced(p, auth) {
   if (body) {
     const keys = path.endsWith('/react') ? ['conversation', 'id', 'reaction'] : ['conversation', 'isForwarded', 'mentions', 'quotedMessage', 'content'];
     if (Object.keys(body).some(k => !keys.includes(k))) throw new IntegrationError('unsupported_request_field');
+    // Request Body is a plain text field. A username key belongs in the secret field of a send action.
+    if (body.conversation?.usernameKey !== undefined) throw new IntegrationError('unsupported_request_field');
   }
   return { method, url: messagingOrigin(auth.region) + path.replace(/^\/(platform|messaging)(?=\/)/, '/v1'), ...(body ? { body } : {}), ...(path === '/platform/connections' ? { query: { projectId: auth.projectId } } : {}) };
+}
+function usernameRequest(action, p) {
+  const path = 'profile/username';
+  // A lookup cannot carry a key here: the API takes it in the URL, which platforms log.
+  if (action === 'resolveUsername') return { method: 'GET', path: 'identities/resolve', query: { username: username(p.username) } };
+  if (action === 'getUsername') return { method: 'GET', path };
+  if (action === 'checkUsername') return { method: 'GET', path: path + '/availability', query: { username: username(p.username) } };
+  if (action === 'setUsername') return { method: 'PUT', path, body: { username: username(p.username) } };
+  if (action === 'removeUsername') return { method: 'DELETE', path };
+  if (action === 'setUsernameKey') return { method: 'PUT', path: path + '/key', body: { key: usernameKey(p.newUsernameKey) } };
+  if (action === 'removeUsernameKey') return { method: 'DELETE', path: path + '/key' };
+  throw new IntegrationError('unknown_action');
 }
 function buildRequest(action, p, auth, provider = 'integration', now) {
   const origin = messagingOrigin(auth.region);
@@ -116,7 +164,10 @@ function buildRequest(action, p, auth, provider = 'integration', now) {
   else if (action === 'listConnections') r = { method: 'GET', url: origin + '/v1/connections', query: { projectId: auth.projectId } };
   else if (action === 'listTemplates') r = { method: 'GET', url: `${origin}/v1/projects/${segment(p.projectSlug, 'project_slug')}/templates` };
   else if (action === 'apiRequest') r = advanced(p, auth);
-  else throw new IntegrationError('unknown_action');
+  else {
+    const { path, ...request } = usernameRequest(action, p);
+    r = { ...request, url: `${origin}/v1/${connectionSegment(p.connection)}/${path}` };
+  }
   r.headers = { ...headers(auth, provider), ...(r.method === 'POST' ? writeHeaders(p, now) : {}) };
   return r;
 }
@@ -132,15 +183,16 @@ function parseResponse(response) {
     const code = safeCode(body?.error?.code, status >= 500 ? 'outcome_unknown' : status >= 300 && status < 400 ? 'redirect_refused' : 'request_failed');
     const h = Object.fromEntries(Object.entries(response.headers || {}).map(([k, v]) => [k.toLowerCase(), String(v)]));
     const retry = /^\d+$/.test(h['retry-after'] || '') ? Number(h['retry-after']) : undefined;
-    throw new IntegrationError(code, status, safeCode(body?.error?.request_id || h['x-request-id'], undefined), retry, typeof response.method === 'string' && response.method.toUpperCase() !== 'GET');
+    throw new IntegrationError(code, status, safeCode(body?.error?.request_id || h['x-request-id'], undefined), retry, typeof response.method === 'string' && response.method.toUpperCase() !== 'GET' && (response.repeatable ? 'repeatable' : true));
   }
   if (!body || typeof body !== 'object') throw new IntegrationError('invalid_response', status);
   return body;
 }
 async function execute(action, p, auth, transport, provider, now) {
   const request = buildRequest(action, p, auth, provider, now);
+  const read = request.method === 'GET', repeatable = !read && !request.headers['Idempotency-Key'];
   let response;
-  try { response = await transport(request); } catch { throw new IntegrationError(request.method === 'GET' ? 'network_error' : 'outcome_unknown'); }
-  return parseResponse({ ...response, method: request.method });
+  try { response = await transport(request); } catch { throw new IntegrationError(read ? 'network_error' : 'outcome_unknown', 0, undefined, undefined, repeatable ? 'repeatable' : !read); }
+  return parseResponse({ ...response, method: request.method, repeatable });
 }
-module.exports = { messagingOrigin, VERSION, MAX_MEDIA_BYTES, MAX_WRITE_AGE, IntegrationError, required, segment, connectionSegment, object, conversation, advanced, headers, writeHeaders, messageBody, buildRequest, parseResponse, execute };
+module.exports = { messagingOrigin, VERSION, MAX_MEDIA_BYTES, MAX_WRITE_AGE, recovery, IntegrationError, required, segment, connectionSegment, object, username, usernameKey, conversation, usernameRequest, advanced, headers, writeHeaders, messageBody, buildRequest, parseResponse, execute };

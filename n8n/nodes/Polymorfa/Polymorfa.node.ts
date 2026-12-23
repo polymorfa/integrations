@@ -4,13 +4,14 @@ import { actions, fields } from '../../shared/catalog';
 import { execute, MAX_MEDIA_BYTES, IntegrationError } from '../../shared/core';
 import { transport } from './transport';
 
-type Field = { label: string; required?: boolean; help?: string; options?: Record<string, string>; default?: string; json?: boolean };
+type Field = { label: string; required?: boolean; help?: string; options?: Record<string, string>; default?: string; json?: boolean; secret?: boolean };
 const descriptors = fields as Record<string, Field>;
 const properties: INodeProperties[] = [
   { displayName: 'Operation', name: 'operation', type: 'options', noDataExpression: true, default: 'sendText', options: Object.entries(actions).map(([value, a]) => ({ name: a.label, value, description: a.description, action: a.label })) },
   ...Object.entries(descriptors).map(([name, f]): INodeProperties => ({
     displayName: f.label, name, type: f.options || name === 'connection' ? 'options' : 'string', default: f.default ?? '',
     ...(name === 'connection' ? { typeOptions: { loadOptionsMethod: 'getConnections' } } : {}),
+    ...(f.secret ? { typeOptions: { password: true } } : {}),
     required: f.required ?? false, description: f.help,
     ...(f.options ? { options: Object.entries({ ...f.options, ...(name === 'mediaSource' ? { binary: 'n8n Binary Input' } : {}) }).map(([value, label]) => ({ name: label, value })) } : {}),
     displayOptions: { show: { operation: Object.entries(actions).filter(([, a]) => (a.fields as readonly string[]).includes(name)).map(([key]) => key) } },
@@ -20,6 +21,9 @@ const properties: INodeProperties[] = [
 // A binary input supplies media bytes directly; it does not require a second URL field.
 const mediaField = properties.find(p => p.name === 'media');
 if (mediaField) mediaField.displayOptions = { show: { operation: ['sendMedia'], mediaSource: ['url', 'base64'] } };
+
+const usernameKeyField = properties.find(p => p.name === 'usernameKey');
+if (usernameKeyField?.displayOptions?.show) usernameKeyField.displayOptions.show.recipientType = ['username'];
 
 export class Polymorfa implements INodeType {
   description: INodeTypeDescription = {

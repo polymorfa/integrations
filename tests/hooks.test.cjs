@@ -66,7 +66,7 @@ test('only the selected public envelope is emitted and event IDs remain stable',
 test('editor samples match their public event schemas', () => {
   const ajv = new Ajv({ strict: false, allErrors: true }); addFormats(ajv);
   ajv.addSchema(require('../scripts/openapi-schema.cjs')(require('../contracts/openapi.messaging.json')), 'messaging');
-  const names = { messageReceived: 'MessageReceivedEvent', messageState: 'MessageSentEvent', connectionState: 'ConnectionStatusEvent', callEnded: 'CallEndedEvent' };
+  const names = { messageReceived: 'MessageReceivedEvent', messageState: 'MessageSentEvent', connectionState: 'ConnectionStatusEvent', callEnded: 'CallEndedEvent', contactUsernameUpdated: 'ContactUsernameUpdatedEvent', profileUsernameUpdated: 'ProfileUsernameUpdatedEvent' };
   for (const [group, sample] of Object.entries(require('../fixtures/events.json'))) {
     const validate = ajv.compile({ $ref: `messaging#/components/schemas/${names[group]}` });
     assert.ok(validate(sample), `${group}: ${JSON.stringify(validate.errors)}`);

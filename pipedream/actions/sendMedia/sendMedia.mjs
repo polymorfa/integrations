@@ -27,6 +27,10 @@ export default {
       {
         "value": "bsuid",
         "label": "Business-scoped User ID"
+      },
+      {
+        "value": "username",
+        "label": "WhatsApp Username"
       }
     ]
   },
@@ -34,7 +38,14 @@ export default {
     "type": "string",
     "label": "Recipient",
     "optional": false,
-    "description": "Use an international phone number including +, a conversation ID, or a business-scoped user ID."
+    "description": "Use an international phone number including +, a conversation ID, a business-scoped user ID, or a WhatsApp username. A username needs a Linked Devices Connection. Save the conversation ID from the result for later messages, because usernames can change."
+  },
+  "usernameKey": {
+    "type": "string",
+    "label": "Username Key",
+    "optional": true,
+    "secret": true,
+    "description": "Only for a WhatsApp username that its owner protects with a key: 4 digits, or 6 uppercase letters and digits. Ignored for other recipient types."
   },
   "mediaType": {
     "type": "string",
@@ -112,7 +123,7 @@ export default {
   }
 } },
   async run({ $ }) {
-    const input = Object.fromEntries(["connection","recipientType","recipient","mediaType","mediaSource","media","mimeType","caption","filename","idempotencyKey","writeCreatedAt"].map(key => [key, this[key]]));
+    const input = Object.fromEntries(["connection","recipientType","recipient","usernameKey","mediaType","mediaSource","media","mimeType","caption","filename","idempotencyKey","writeCreatedAt"].map(key => [key, this[key]]));
     return this.polymorfa.execute($, "sendMedia", input);
   },
 };

@@ -13,6 +13,25 @@ Actions select the WhatsApp account with `connection`. Connection lookup uses
 `connection` envelope. IDs stay strings. Credential connections in each workflow
 platform still hold that platform's authentication settings.
 
+Send actions accept a WhatsApp username as the recipient, with an optional
+username key. Other actions find a person by username and manage the username of
+a Connection. All of them need a Linked Devices Connection. Sending to a username
+and managing one also need usernames to be available to the team. A
+`permission_denied` error means the token lacks the scope or usernames are not
+available.
+
+| Action | Scope |
+| --- | --- |
+| Find Person by Username | `contacts:read` |
+| Get Username, Check Username Availability | `profile:read` |
+| Set Username, Remove Username, Set Username Key, Remove Username Key | `profile:write` |
+
+A username can change owner. Save the conversation ID from the first result and
+use it for later messages. A username key is a credential: enter it only in the
+Username Key field. Find Person by Username has no key field because the API
+takes that key in the URL. For a protected username it returns `keyRequired`.
+Send to the username with its key instead.
+
 They use each platform's own request and credential APIs. No integration builds
 a separate workflow engine or stores your third-party app connections.
 

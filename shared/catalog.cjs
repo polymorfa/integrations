@@ -1,18 +1,28 @@
 'use strict';
 
 const actions = {
-  sendText: { label: 'Send Text', description: 'Sends a text message or replies to a message.', operation: 'sendMessage', fields: ['connection', 'recipientType', 'recipient', 'text', 'quotedMessageId', 'idempotencyKey', 'writeCreatedAt'] },
-  sendTemplate: { label: 'Send Template', description: 'Sends a template with its approved name and language.', operation: 'sendMessage', fields: ['connection', 'recipientType', 'recipient', 'templateName', 'language', 'components', 'idempotencyKey', 'writeCreatedAt'] },
-  sendMedia: { label: 'Send Media', description: 'Sends an image, video, file or voice message.', operation: 'sendMessage', fields: ['connection', 'recipientType', 'recipient', 'mediaType', 'mediaSource', 'media', 'mimeType', 'caption', 'filename', 'idempotencyKey', 'writeCreatedAt'] },
-  react: { label: 'React to Message', description: 'Adds or removes a reaction on a message.', operation: 'sendReaction', fields: ['connection', 'recipientType', 'recipient', 'messageId', 'reaction', 'idempotencyKey', 'writeCreatedAt'] },
+  sendText: { label: 'Send Text', description: 'Sends a text message or replies to a message.', operation: 'sendMessage', fields: ['connection', 'recipientType', 'recipient', 'usernameKey', 'text', 'quotedMessageId', 'idempotencyKey', 'writeCreatedAt'] },
+  sendTemplate: { label: 'Send Template', description: 'Sends a template with its approved name and language.', operation: 'sendMessage', fields: ['connection', 'recipientType', 'recipient', 'usernameKey', 'templateName', 'language', 'components', 'idempotencyKey', 'writeCreatedAt'] },
+  sendMedia: { label: 'Send Media', description: 'Sends an image, video, file or voice message.', operation: 'sendMessage', fields: ['connection', 'recipientType', 'recipient', 'usernameKey', 'mediaType', 'mediaSource', 'media', 'mimeType', 'caption', 'filename', 'idempotencyKey', 'writeCreatedAt'] },
+  react: { label: 'React to Message', description: 'Adds or removes a reaction on a message.', operation: 'sendReaction', fields: ['connection', 'recipientType', 'recipient', 'usernameKey', 'messageId', 'reaction', 'idempotencyKey', 'writeCreatedAt'] },
   listConnections: { label: 'List Connections', description: 'Lists Connections visible to the connected project.', operation: 'listPlatformConnections', fields: [] },
   listTemplates: { label: 'List Templates', description: 'Lists message templates for a project.', operation: 'listProjectTemplates', fields: ['projectSlug'] },
+  resolveUsername: { label: 'Find Person by Username', description: 'Finds the person who has a WhatsApp username now and returns their ID.', operation: 'resolveIdentity', fields: ['connection', 'username'], sample: { success: true, data: { id: '739182640518205', username: 'example' } } },
+  getUsername: { label: 'Get Username', description: 'Gets the username of a Connection and whether a key protects it.', operation: 'getProfileUsername', fields: ['connection'], sample: { success: true, data: { username: 'example', state: 'ACTIVE', hasKey: true } } },
+  checkUsername: { label: 'Check Username Availability', description: 'Checks whether a Connection can use a username and lists available alternatives.', operation: 'checkProfileUsername', fields: ['connection', 'username'], sample: { success: true, data: { available: false, suggestions: ['example.shop'] } } },
+  setUsername: { label: 'Set Username', description: 'Sets or changes the username of a Connection.', operation: 'setProfileUsername', fields: ['connection', 'username'], sample: { success: true } },
+  removeUsername: { label: 'Remove Username', description: 'Removes the username of a Connection.', operation: 'deleteProfileUsername', fields: ['connection'], sample: { success: true } },
+  setUsernameKey: { label: 'Set Username Key', description: 'Sets the key people need to find a Connection by its username.', operation: 'setProfileUsernameKey', fields: ['connection', 'newUsernameKey'], sample: { success: true } },
+  removeUsernameKey: { label: 'Remove Username Key', description: 'Removes the key that protects the username of a Connection.', operation: 'deleteProfileUsernameKey', fields: ['connection'], sample: { success: true } },
   apiRequest: { label: 'Make an API Call', description: 'Performs an authorized call to a supported public Polymorfa operation.', operation: null, fields: ['method', 'path', 'requestBody', 'idempotencyKey', 'writeCreatedAt'] },
 };
 const fields = {
   connection: { label: 'Connection', required: true, help: 'The exact Connection identifier from Polymorfa. Keep it as a string.' },
-  recipientType: { label: 'Recipient Type', required: true, options: { phoneNumber: 'Phone Number', id: 'Conversation ID', bsuid: 'Business-scoped User ID' }, default: 'phoneNumber' },
-  recipient: { label: 'Recipient', required: true, help: 'Use an international phone number including +, a conversation ID, or a business-scoped user ID.' },
+  recipientType: { label: 'Recipient Type', required: true, options: { phoneNumber: 'Phone Number', id: 'Conversation ID', bsuid: 'Business-scoped User ID', username: 'WhatsApp Username' }, default: 'phoneNumber' },
+  recipient: { label: 'Recipient', required: true, help: 'Use an international phone number including +, a conversation ID, a business-scoped user ID, or a WhatsApp username. A username needs a Linked Devices Connection. Save the conversation ID from the result for later messages, because usernames can change.' },
+  usernameKey: { label: 'Username Key', secret: true, help: 'Only for a WhatsApp username that its owner protects with a key: 4 digits, or 6 uppercase letters and digits. Ignored for other recipient types.' },
+  username: { label: 'Username', required: true, help: 'A WhatsApp username, 3 to 35 characters.' },
+  newUsernameKey: { label: 'New Username Key', required: true, secret: true, help: '4 digits, or 6 uppercase letters and digits. Keep your own copy: the key cannot be read back.' },
   text: { label: 'Text', required: true },
   quotedMessageId: { label: 'Reply to Message ID', help: 'Use the Polymorfa message ID, not a WhatsApp transport reference.' },
   templateName: { label: 'Template Name', required: true },
@@ -38,5 +48,7 @@ const events = {
   messageState: { label: 'Message State Changed', description: 'Triggers when a message is sent, acknowledged, failed or updated.', types: ['message.sent', 'message.ack', 'message.failed', 'message.update'] },
   connectionState: { label: 'Connection State Changed', description: 'Triggers when a Connection changes state, connects or logs out.', types: ['connection.status', 'connection.connected', 'connection.logged_out'] },
   callEnded: { label: 'Call Ended', description: 'Triggers when a call ends.', types: ['call.ended'] },
+  contactUsernameUpdated: { label: 'Contact Username Changed', description: 'Triggers when a person sets, changes or removes their WhatsApp username.', types: ['contact.username_updated'] },
+  profileUsernameUpdated: { label: 'Connection Username Changed', description: 'Triggers when WhatsApp reports a change to the username of a Connection.', types: ['profile.username_updated'] },
 };
 module.exports = { actions, fields, events };

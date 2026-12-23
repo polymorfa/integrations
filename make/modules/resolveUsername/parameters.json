@@ -1,0 +1,16 @@
+[
+  {
+    "name": "connection",
+    "type": "text",
+    "label": "Connection",
+    "required": true,
+    "help": "The exact Connection identifier from Polymorfa. Keep it as a string."
+  },
+  {
+    "name": "username",
+    "type": "text",
+    "label": "Username",
+    "required": true,
+    "help": "A WhatsApp username, 3 to 35 characters."
+  }
+]

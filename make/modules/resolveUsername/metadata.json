@@ -1,0 +1,6 @@
+{
+  "label": "Find Person by Username",
+  "description": "Finds the person who has a WhatsApp username now and returns their ID.",
+  "connection": "project",
+  "type": "action"
+}

@@ -1,4 +1,5 @@
 'use strict';
+const { Readable } = require('node:stream');
 const { createCipheriv, createDecipheriv, createHmac, randomBytes } = require('node:crypto');
 const { version: platformVersion } = require('zapier-platform-core');
 const { actions, fields, events } = require('./shared/catalog.cjs');
@@ -35,7 +36,15 @@ function transport(z) {
     // Zapier logs buffered HTTP responses. The streaming option keeps the
     // one-time signing secret out of that logger before we read the receipt.
     const raw = r.method === 'POST' && /\/webhooks$/.test(r.url);
-    const response = await z.request({ ...(raw ? { raw: true } : {}), method: r.method, url: r.url, headers: r.headers, params: r.query, body: r.body, redirect: 'manual', skipThrowForStatus: true, throwForThrottlingEarly: false });
+    // Zapier logs request bodies and does not mask values under six characters, such as
+    // a 4-digit username key. It logs a stream as '<streaming data>'.
+    let { body, headers: requestHeaders } = r;
+    if (body?.key !== undefined || body?.conversation?.usernameKey !== undefined) {
+      const text = JSON.stringify(body);
+      body = Readable.from([text]);
+      requestHeaders = { ...requestHeaders, 'Content-Length': String(Buffer.byteLength(text)) };
+    }
+    const response = await z.request({ ...(raw ? { raw: true } : {}), method: r.method, url: r.url, headers: requestHeaders, params: r.query, body, redirect: 'manual', skipThrowForStatus: true, throwForThrottlingEarly: false });
     const headers = typeof response.headers?.entries === 'function' ? Object.fromEntries(response.headers.entries()) : response.headers;
     return { status: response.status, headers, body: raw ? await response.text() : response.content };
   };
@@ -43,20 +52,39 @@ function transport(z) {
 async function withThrottling(z, task) {
   try { return await task(); }
   catch (error) {
-    if (error.status === 429 && z.errors?.ThrottledError) throw new z.errors.ThrottledError(error.message, error.retryAfter);
+    // Zapier replays a throttled step by itself. A username limit needs the user instead.
+    if (error.status === 429 && !/^username_/.test(error.code) && z.errors?.ThrottledError) throw new z.errors.ThrottledError(error.message, error.retryAfter);
     throw error;
   }
 }
 function field(name) {
   const f = fields[name];
-  return { key: name, label: f.label, type: 'string', required: !!f.required, helpText: f.help, ...(f.options ? { choices: f.options } : {}), ...(f.default ? { default: f.default } : {}) };
+  return { key: name, label: f.label, type: f.secret ? 'password' : 'string', required: !!f.required, helpText: f.help, ...(f.options ? { choices: f.options } : {}), ...(f.default ? { default: f.default } : {}) };
 }
+const output = (path, label, type = 'string') => ({ key: path.replaceAll('.', '__'), label, type });
+const person = (path, label) => [output(`${path}.id`, `${label} ID`), output(`${path}.phoneNumber`, `${label} Phone Number`), output(`${path}.username`, `${label} Username`)];
+const ownUsername = path => [output(`${path}.username`, 'Username'), output(`${path}.state`, 'Username State'), output(`${path}.hasKey`, 'Has Username Key', 'boolean')];
+const actionOutputs = {
+  ...Object.fromEntries(['sendText', 'sendTemplate', 'sendMedia'].map(key => [key, [output('data.id', 'Message ID'), ...person('data.conversation', 'Conversation')]])),
+  resolveUsername: [...person('data', 'Person'), output('data.keyRequired', 'Username Key Required', 'boolean')],
+  getUsername: ownUsername('data'),
+  checkUsername: [output('data.available', 'Available', 'boolean'), { ...output('data.suggestions', 'Suggestions'), list: true }],
+};
+const conversationOutputs = [...person('payload.conversation', 'Conversation'), ...person('payload.conversation.sender', 'Sender')];
+const eventOutputs = {
+  messageReceived: conversationOutputs,
+  messageState: [...conversationOutputs, ...person('payload.to', 'Recipient')],
+  callEnded: person('payload.from', 'Caller'),
+  contactUsernameUpdated: person('payload', 'Contact'),
+  profileUsernameUpdated: [...ownUsername('payload'), output('payload.revoked', 'Revoked by WhatsApp', 'boolean')],
+};
 const creates = Object.fromEntries(Object.entries(actions).map(([key, action]) => [key, {
   key, noun: 'Result', display: { label: action.label, description: action.description },
   operation: {
     inputFields: action.fields.map(name => ({ ...field(name), ...(key !== 'apiRequest' && ['idempotencyKey', 'writeCreatedAt'].includes(name) ? { required: true } : {}) })),
     async perform(z, bundle) { return withThrottling(z, () => core.execute(key, bundle.inputData, bundle.authData, transport(z), 'zapier')); },
-    sample: { data: { id: '739182640518203' } },
+    sample: action.sample || { data: { id: '739182640518203' } },
+    ...(actionOutputs[key] ? { outputFields: actionOutputs[key] } : {}),
   },
 }]));
 const triggers = Object.fromEntries(Object.entries(events).map(([key, event]) => [key, {
@@ -99,7 +127,7 @@ const triggers = Object.fromEntries(Object.entries(events).map(([key, event]) =>
     },
     async performList() { return [require('./shared/samples.json')[key]]; },
     sample: require('./shared/samples.json')[key],
-    outputFields: [{ key: 'id', type: 'string' }, { key: 'connection', type: 'string' }, { key: 'externalId', type: 'string' }, { key: 'timestamp', type: 'datetime' }, { key: 'event', type: 'string' }],
+    outputFields: [{ key: 'id', type: 'string' }, { key: 'connection', type: 'string' }, { key: 'externalId', type: 'string' }, { key: 'timestamp', type: 'datetime' }, { key: 'event', type: 'string' }, ...(eventOutputs[key] || [])],
   },
 }]));
 module.exports = {

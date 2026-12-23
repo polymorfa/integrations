@@ -5,12 +5,17 @@ been registered, uploaded, promoted or listed by this repository.
 
 Use a restricted project token and its project UUID. Connection testing requires
 `connections:read`. Sends/reactions require `messages:write`, template lookup
-`templates:read`, and REST Hook lifecycle `webhooks:read` plus `webhooks:manage`.
+`templates:read`, username lookup `contacts:read`, the username of a Connection
+`profile:read` and `profile:write`, and REST Hook lifecycle `webhooks:read` plus `webhooks:manage`.
 
 Actions preserve the public Polymorfa response envelope. A 202 response is an
 admission receipt, not a delivered-message receipt. Map opaque IDs as strings.
 Keep the same business idempotency key and saved write-start timestamp on retry.
 No automatic replacement write is made after completion or an unknown outcome.
+
+A WhatsApp username limit fails the step with a readable error. The adapter does
+not ask Zapier to replay it. Username keys use password fields and stay out of
+the HTTP logs. Check how Zap history shows the field during acceptance.
 
 REST Hooks register their own project-wide endpoint and delete only that endpoint.
 Use a unique subscription key for each Zap. The editor sample is labelled

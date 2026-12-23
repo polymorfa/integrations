@@ -5,9 +5,10 @@ not been published or verified by n8n. Do not treat an npm name or this source a
 a marketplace listing.
 
 The node sends text/replies, templates, image/video/file/voice media and reactions;
-lists Connections/templates; and makes allowlisted public API calls. It is usable as
-an AI tool. The trigger receives project-wide message, Connection-state and completed
-call events. Functions and asynchronous operation reads are not exposed yet.
+lists Connections/templates; finds a person by username; manages the username of
+a Connection; and makes allowlisted public API calls. It is usable as
+an AI tool. The trigger receives project-wide message, Connection-state, username-change and
+completed call events. Functions and asynchronous operation reads are not exposed yet.
 
 Build from this repository's root using the instructions in `MAINTAINING.md`.
 Then pack the workspace for a controlled development installation:
@@ -19,6 +20,8 @@ npm pack --workspace n8n-nodes-polymorfa
 Create a **Polymorfa API** credential with a restricted project token and project
 UUID. The credential test and Connection picker need `connections:read`; sends and
 reactions need `messages:write`; template lookup needs `templates:read`.
+Username lookup needs `contacts:read`; reading and changing the username of a
+Connection need `profile:read` and `profile:write`.
 Triggers also need `webhooks:read` and `webhooks:manage`.
 
 For every write, map a stable **Idempotency Key** and **Write Started At** ISO
@@ -26,6 +29,11 @@ timestamp from the saved business event. Preserve both during retries. The
 adapter refuses writes older than 23 hours. Recover the first result or
 reconcile the effect before starting a different write. `idempotency_completed`
 does not contain the original message ID.
+
+Set **Recipient Type** to **WhatsApp Username** to send to a username. The
+**Username Key** field then appears. n8n masks it but saves it with the workflow,
+so use an expression that reads it from a protected source if others can open or
+export the workflow. Username changes take no Idempotency Key.
 
 Media accepts HTTPS URLs, base64 or a named n8n binary input field. The connector
 caps decoded bytes at 4 MiB. Provider/API bounds can be lower. IDs remain strings.

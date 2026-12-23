@@ -1,0 +1,29 @@
+[
+  {
+    "name": "success",
+    "label": "success",
+    "type": "boolean"
+  },
+  {
+    "name": "data",
+    "label": "data",
+    "type": "collection",
+    "spec": [
+      {
+        "name": "username",
+        "label": "username",
+        "type": "text"
+      },
+      {
+        "name": "state",
+        "label": "state",
+        "type": "text"
+      },
+      {
+        "name": "hasKey",
+        "label": "hasKey",
+        "type": "boolean"
+      }
+    ]
+  }
+]

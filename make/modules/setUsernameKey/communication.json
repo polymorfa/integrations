@@ -1,0 +1,31 @@
+{
+  "url": "{{get(polymorfaRequest('setUsernameKey'; parameters; connection); 'url')}}",
+  "method": "{{get(polymorfaRequest('setUsernameKey'; parameters; connection); 'method')}}",
+  "headers": "{{get(polymorfaRequest('setUsernameKey'; parameters; connection); 'headers')}}",
+  "qs": "{{get(polymorfaRequest('setUsernameKey'; parameters; connection); 'query')}}",
+  "body": "{{get(polymorfaRequest('setUsernameKey'; parameters; connection); 'body')}}",
+  "type": "json",
+  "followRedirect": false,
+  "response": {
+    "valid": "{{polymorfaResult(statusCode; headers; body) != null}}",
+    "output": "{{polymorfaResult(statusCode; headers; body)}}",
+    "error": {
+      "409": {
+        "message": "{{polymorfaError(statusCode; headers; body; get(polymorfaRequest('setUsernameKey'; parameters; connection); 'method'); true)}}"
+      },
+      "429": {
+        "type": "RateLimitError",
+        "message": "{{polymorfaError(statusCode; headers; body; get(polymorfaRequest('setUsernameKey'; parameters; connection); 'method'); true)}}"
+      },
+      "message": "{{polymorfaError(statusCode; headers; body; get(polymorfaRequest('setUsernameKey'; parameters; connection); 'method'); true)}}"
+    }
+  },
+  "log": {
+    "sanitize": [
+      "request.headers.authorization",
+      "request.headers.idempotency-key",
+      "request.body.conversation.usernameKey",
+      "request.body.key"
+    ]
+  }
+}

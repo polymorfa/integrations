@@ -1,0 +1,6 @@
+{
+  "label": "Get Username",
+  "description": "Gets the username of a Connection and whether a key protects it.",
+  "connection": "project",
+  "type": "action"
+}

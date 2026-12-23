@@ -1,0 +1,6 @@
+{
+  "label": "Connection Username Changed",
+  "description": "Triggers when WhatsApp reports a change to the username of a Connection.",
+  "type": "instant",
+  "webhook": "profileUsernameUpdated"
+}

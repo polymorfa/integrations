@@ -1,0 +1,6 @@
+{
+  "label": "Remove Username Key",
+  "description": "Removes the key that protects the username of a Connection.",
+  "connection": "project",
+  "type": "action"
+}
