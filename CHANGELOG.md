@@ -2,6 +2,19 @@
 
 ## Unreleased
 
+- Send Text, Send Template, Send Media and React to Message accept a WhatsApp
+  username as the recipient, with an optional Username Key. Saved workflows keep
+  their recipient type and fields.
+- New actions: Find Person by Username, Get Username, Check Username
+  Availability, Set Username, Remove Username, Set Username Key and Remove
+  Username Key.
+- New triggers: Contact Username Changed and Connection Username Changed.
+  Zapier lists usernames in the output fields of message and call triggers.
+- Username errors say what to do next. Zapier does not replay a step that
+  reached a WhatsApp username limit.
+- `operation_not_supported` no longer asks you to reconcile a write that the
+  Connection cannot perform.
+
 - n8n, Zapier and Pipedream verify the webhook signature over the original
   request body. An existing endpoint without a saved signing secret requires
   reconciliation before the trigger can receive events. Make uses its marker

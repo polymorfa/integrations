@@ -55,7 +55,8 @@ in private connection/webhook state. Map static and mappable parameter files in
 the native editor. Real API upload/import and editor acceptance are pending.
 
 Connection tests require `connections:read`. Sends/reactions need `messages:write`,
-template lookup `templates:read`, and hooks `webhooks:read` plus `webhooks:manage`.
+template lookup `templates:read`, username lookup `contacts:read`, the username of a
+Connection `profile:read` and `profile:write`, and hooks `webhooks:read` plus `webhooks:manage`.
 The universal **Make an API call** module permits only the public allowlist on
 the fixed Polymorfa origin; it cannot call arbitrary hosts or change principals.
 
@@ -69,7 +70,10 @@ requested or stored. Revisit this if Make exposes the raw body.
 
 Writes require a stable business idempotency key and saved ISO start time. Map
 native files to base64 and MIME type within the 4 MiB decoded connector limit.
-Use string IDs. Deduplicate project-wide events by their stable event ID before
+Use string IDs. Username keys use password parameters and are removed from request
+logs through `log.sanitize`; verify both in the native editor. Make treats every
+429 as a rate limit, so do not retry a `username_change_limit` or
+`username_key_rate_limited` error automatically. Deduplicate project-wide events by their stable event ID before
 effects. Stop and reconcile incomplete/ambiguous hook inventories; do not create
 another endpoint blindly.
 

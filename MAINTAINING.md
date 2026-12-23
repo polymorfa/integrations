@@ -33,6 +33,15 @@ them to current SDK `main`; its scheduled workflow reports changes without
 repinning, publishing or creating an app. The pinned check is reproducible even
 when SDK `main` advances.
 
+`sdkPending` in `coverage.json` marks an operation that the pinned SDK does not
+have yet. `check:sdk` lists these operations and fails when a new pin contains
+one, so clear the mark in the same change.
+
+A field with `secret: true` in the catalog becomes the password or secret field
+of each platform. Zapier's log scrubber ignores values under six characters, so
+the Zapier transport sends a body that holds a username key as a stream, which
+Zapier does not log. Keep these keys out of URLs and of the generic API call.
+
 For a relevant API/SDK change, update the accepted public snapshot, source/hash
 metadata, coverage and every affected adapter. Add an exclusion with its reason
 when a capability is intentionally unavailable. Test errors, IDs, media, hooks,

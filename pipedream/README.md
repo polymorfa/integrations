@@ -8,7 +8,8 @@ The requested custom authentication fields are `api_key` (a secret project token
 `project_id` (its project UUID), and `region` (`eu` or `br`). Verify credentials through
 `GET /v1/connections?projectId=...` with the accepted `Polymorfa-Version`.
 This needs `connections:read`. Restrict each connection's remaining scopes to its
-actions and hooks. Never use dashboard cookies or client-token impersonation.
+actions and hooks: `contacts:read` for username lookup, `profile:read` and
+`profile:write` for the username of a Connection. Username keys are secret props. Never use dashboard cookies or client-token impersonation.
 
 Each native action uses `polymorfa.app.mjs` and the provider's Axios helper with
 redirects disabled. Each source owns its hook ID, authenticates the per-source
