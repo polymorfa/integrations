@@ -1,0 +1,54 @@
+[
+  {
+    "name": "id",
+    "label": "id",
+    "type": "text"
+  },
+  {
+    "name": "connection",
+    "label": "connection",
+    "type": "text"
+  },
+  {
+    "name": "externalId",
+    "label": "externalId",
+    "type": "text"
+  },
+  {
+    "name": "timestamp",
+    "label": "timestamp",
+    "type": "text"
+  },
+  {
+    "name": "event",
+    "label": "event",
+    "type": "text"
+  },
+  {
+    "name": "payload",
+    "label": "payload",
+    "type": "collection",
+    "spec": [
+      {
+        "name": "id",
+        "label": "id",
+        "type": "text"
+      },
+      {
+        "name": "bsuid",
+        "label": "bsuid",
+        "type": "text"
+      },
+      {
+        "name": "phoneNumber",
+        "label": "phoneNumber",
+        "type": "text"
+      },
+      {
+        "name": "username",
+        "label": "username",
+        "type": "text"
+      }
+    ]
+  }
+]

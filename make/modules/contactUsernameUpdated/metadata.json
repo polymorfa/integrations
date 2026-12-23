@@ -1,0 +1,6 @@
+{
+  "label": "Contact Username Changed",
+  "description": "Triggers when a person sets, changes or removes their WhatsApp username.",
+  "type": "instant",
+  "webhook": "contactUsernameUpdated"
+}

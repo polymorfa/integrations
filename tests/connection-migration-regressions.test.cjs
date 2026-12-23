@@ -43,7 +43,7 @@ test('Make mapping exposes only the projected envelope and includes nested nativ
 });
 test('Make uses the same dotted Connection validation and bounded retry policy', () => {
   const iml = {};
-  for (const name of ['polymorfaBody', 'polymorfaAdvanced', 'polymorfaRequest']) iml[name] = vm.runInNewContext(`(${readFileSync(`make/functions/${name}.js`, 'utf8')})`, { Buffer, iml });
+  for (const name of ['polymorfaRecovery', 'polymorfaBody', 'polymorfaAdvanced', 'polymorfaRequest']) iml[name] = vm.runInNewContext(`(${readFileSync(`make/functions/${name}.js`, 'utf8')})`, { Buffer, iml });
   const p = { ...input, writeCreatedAt: new Date(Date.now() - 54 * 60_000).toISOString() };
   assert.equal(iml.polymorfaRequest('sendText', p, auth).url, 'https://eu.messaging.polymorfa.com/v1/sales.eu/messages/send');
   assert.throws(() => iml.polymorfaRequest('sendText', { ...p, writeCreatedAt: new Date(Date.now() - 60 * 60_000).toISOString() }, auth), e => e.code === 'write_requires_reconciliation');

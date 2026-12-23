@@ -1,0 +1,24 @@
+[
+  {
+    "name": "success",
+    "label": "success",
+    "type": "boolean"
+  },
+  {
+    "name": "data",
+    "label": "data",
+    "type": "collection",
+    "spec": [
+      {
+        "name": "available",
+        "label": "available",
+        "type": "boolean"
+      },
+      {
+        "name": "suggestions",
+        "label": "suggestions",
+        "type": "array"
+      }
+    ]
+  }
+]

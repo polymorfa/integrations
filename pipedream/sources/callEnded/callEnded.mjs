@@ -4,6 +4,7 @@ import core from '../../common/core.cjs';
 export default {
   key: "polymorfa-callEnded", name: "Call Ended", description: "Triggers when a call ends.",
   version: '0.1.0', type: 'source', dedupe: 'unique',
+  sampleEmit: {"id":"0190f2a4-6c1e-7b9d-9f3a-2e8c4d5b6a74","connection":"739182640518203","timestamp":"2026-11-01T12:00:00.000Z","event":"call.ended","payload":{"from":{"id":"739182640518205","username":"example"},"callId":"SYNTHETIC-CALL","durationSeconds":60,"reason":"ended","direction":"inbound","hadVideo":false}},
   props: { polymorfa, db: '$.service.db', http: { type: '$.interface.http', customResponse: true },
     subscriptionKey: { type: 'string', label: 'Subscription Key', description: 'Unique stable label for this source. Events are project-wide.' } },
   hooks: {

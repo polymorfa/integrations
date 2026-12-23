@@ -1,11 +1,7 @@
-function polymorfaResult(status, headers, body, method) {
+function polymorfaResult(status, headers, body, method, repeatable) {
 class IntegrationError extends Error {
   constructor(code, status = 0, requestId, retryAfter, write = false) {
-    // A write that ended in a server error or is still running has an uncertain outcome, whatever its code.
-    const uncertain = /unknown|reconciliation/.test(code) || code === 'idempotency_in_progress' || (write && status >= 500);
-    const wait = retryAfter !== undefined ? ` Wait at least ${retryAfter} seconds; preserve the same key and start time.` : '';
-    const recovery = code === 'signing_secret_unavailable' ? ' Review the matching webhook in Polymorfa. After confirming it belongs to this trigger, remove it and activate the trigger again.' : code === 'invalid_region' ? ' Select Europe or Brazil for the project connection.' : code === 'idempotency_completed' ? ' The original write completed. Recover its original result; do not send again with a new key.' : code === 'subscription_receipt_deleted' ? ' The webhook created by this activation was deleted. Activate the trigger again to register a new one.' : uncertain ? ' Reconcile the original write before retrying. Keep its key and start time.' + wait : wait;
-    super(`Polymorfa ${code}${status ? ` (HTTP ${status})` : ''}${requestId ? `. Request: ${requestId}` : ''}.${recovery}`);
+    super(`Polymorfa ${code}${status ? ` (HTTP ${status})` : ''}${requestId ? `. Request: ${requestId}` : ''}.${iml.polymorfaRecovery(code, status, retryAfter, write)}`);
     this.name = 'IntegrationError'; this.code = code; this.status = status;
     this.requestId = requestId; this.retryAfter = retryAfter;
   }
@@ -22,10 +18,10 @@ function parseResponse(response) {
     const code = safeCode(body?.error?.code, status >= 500 ? 'outcome_unknown' : status >= 300 && status < 400 ? 'redirect_refused' : 'request_failed');
     const h = Object.fromEntries(Object.entries(response.headers || {}).map(([k, v]) => [k.toLowerCase(), String(v)]));
     const retry = /^\d+$/.test(h['retry-after'] || '') ? Number(h['retry-after']) : undefined;
-    throw new IntegrationError(code, status, safeCode(body?.error?.request_id || h['x-request-id'], undefined), retry, typeof response.method === 'string' && response.method.toUpperCase() !== 'GET');
+    throw new IntegrationError(code, status, safeCode(body?.error?.request_id || h['x-request-id'], undefined), retry, typeof response.method === 'string' && response.method.toUpperCase() !== 'GET' && (response.repeatable ? 'repeatable' : true));
   }
   if (!body || typeof body !== 'object') throw new IntegrationError('invalid_response', status);
   return body;
 }
-return parseResponse({ status, headers, body, method });
+return parseResponse({ status, headers, body, method, repeatable });
 }

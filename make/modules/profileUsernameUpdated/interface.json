@@ -1,0 +1,54 @@
+[
+  {
+    "name": "id",
+    "label": "id",
+    "type": "text"
+  },
+  {
+    "name": "connection",
+    "label": "connection",
+    "type": "text"
+  },
+  {
+    "name": "externalId",
+    "label": "externalId",
+    "type": "text"
+  },
+  {
+    "name": "timestamp",
+    "label": "timestamp",
+    "type": "text"
+  },
+  {
+    "name": "event",
+    "label": "event",
+    "type": "text"
+  },
+  {
+    "name": "payload",
+    "label": "payload",
+    "type": "collection",
+    "spec": [
+      {
+        "name": "username",
+        "label": "username",
+        "type": "text"
+      },
+      {
+        "name": "state",
+        "label": "state",
+        "type": "text"
+      },
+      {
+        "name": "hasKey",
+        "label": "hasKey",
+        "type": "boolean"
+      },
+      {
+        "name": "revoked",
+        "label": "revoked",
+        "type": "boolean"
+      }
+    ]
+  }
+]

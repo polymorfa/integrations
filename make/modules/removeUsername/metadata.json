@@ -1,0 +1,6 @@
+{
+  "label": "Remove Username",
+  "description": "Removes the username of a Connection.",
+  "connection": "project",
+  "type": "action"
+}

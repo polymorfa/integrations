@@ -1,5 +1,5 @@
 function polymorfaOwnedHook(body, projectId, ownedUrl, markerName, group) {
-const types = {"messageReceived":["message.received"],"messageState":["message.sent","message.ack","message.failed","message.update"],"connectionState":["connection.status","connection.connected","connection.logged_out"],"callEnded":["call.ended"]};
+const types = {"messageReceived":["message.received"],"messageState":["message.sent","message.ack","message.failed","message.update"],"connectionState":["connection.status","connection.connected","connection.logged_out"],"callEnded":["call.ended"],"contactUsernameUpdated":["contact.username_updated"],"profileUsernameUpdated":["profile.username_updated"]};
 const same = (a, b) => { try { return iml.polymorfaCallback(a) === iml.polymorfaCallback(b); } catch (error) { return false; } };
 const h = body.data;
 // Cleanup only. Neither registration nor event emission accepts this retired set.

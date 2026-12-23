@@ -1,0 +1,31 @@
+{
+  "url": "{{get(polymorfaRequest('removeUsernameKey'; parameters; connection); 'url')}}",
+  "method": "{{get(polymorfaRequest('removeUsernameKey'; parameters; connection); 'method')}}",
+  "headers": "{{get(polymorfaRequest('removeUsernameKey'; parameters; connection); 'headers')}}",
+  "qs": "{{get(polymorfaRequest('removeUsernameKey'; parameters; connection); 'query')}}",
+  "body": "{{get(polymorfaRequest('removeUsernameKey'; parameters; connection); 'body')}}",
+  "type": "json",
+  "followRedirect": false,
+  "response": {
+    "valid": "{{polymorfaResult(statusCode; headers; body) != null}}",
+    "output": "{{polymorfaResult(statusCode; headers; body)}}",
+    "error": {
+      "409": {
+        "message": "{{polymorfaError(statusCode; headers; body; get(polymorfaRequest('removeUsernameKey'; parameters; connection); 'method'); true)}}"
+      },
+      "429": {
+        "type": "RateLimitError",
+        "message": "{{polymorfaError(statusCode; headers; body; get(polymorfaRequest('removeUsernameKey'; parameters; connection); 'method'); true)}}"
+      },
+      "message": "{{polymorfaError(statusCode; headers; body; get(polymorfaRequest('removeUsernameKey'; parameters; connection); 'method'); true)}}"
+    }
+  },
+  "log": {
+    "sanitize": [
+      "request.headers.authorization",
+      "request.headers.idempotency-key",
+      "request.body.conversation.usernameKey",
+      "request.body.key"
+    ]
+  }
+}

@@ -24,6 +24,10 @@
       {
         "value": "bsuid",
         "label": "Business-scoped User ID"
+      },
+      {
+        "value": "username",
+        "label": "WhatsApp Username"
       }
     ]
   },
@@ -32,7 +36,14 @@
     "type": "text",
     "label": "Recipient",
     "required": true,
-    "help": "Use an international phone number including +, a conversation ID, or a business-scoped user ID."
+    "help": "Use an international phone number including +, a conversation ID, a business-scoped user ID, or a WhatsApp username. A username needs a Linked Devices Connection. Save the conversation ID from the result for later messages, because usernames can change."
+  },
+  {
+    "name": "usernameKey",
+    "type": "password",
+    "label": "Username Key",
+    "required": false,
+    "help": "Only for a WhatsApp username that its owner protects with a key: 4 digits, or 6 uppercase letters and digits. Ignored for other recipient types."
   },
   {
     "name": "text",

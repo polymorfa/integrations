@@ -63,5 +63,5 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   // A validation failure in any spec must leave every existing file untouched.
   for (const [path, snapshot] of snapshots) writeFileSync(path, snapshot);
   writeFileSync('contracts/source.json', JSON.stringify(source, null, 2) + '\n');
-  console.log(`Projected nine covered public operations from ${sourceSha}. SDK binding and release acceptance remain separate.`);
+  console.log(`Projected ${Object.keys(coverage.operations).length} covered public operations from ${sourceSha}. SDK binding and release acceptance remain separate.`);
 }

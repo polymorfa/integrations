@@ -1,0 +1,6 @@
+{
+  "label": "Set Username",
+  "description": "Sets or changes the username of a Connection.",
+  "connection": "project",
+  "type": "action"
+}

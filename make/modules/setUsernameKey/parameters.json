@@ -1,0 +1,16 @@
+[
+  {
+    "name": "connection",
+    "type": "text",
+    "label": "Connection",
+    "required": true,
+    "help": "The exact Connection identifier from Polymorfa. Keep it as a string."
+  },
+  {
+    "name": "newUsernameKey",
+    "type": "password",
+    "label": "New Username Key",
+    "required": true,
+    "help": "4 digits, or 6 uppercase letters and digits. Keep your own copy: the key cannot be read back."
+  }
+]

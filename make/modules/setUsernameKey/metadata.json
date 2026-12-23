@@ -1,0 +1,6 @@
+{
+  "label": "Set Username Key",
+  "description": "Sets the key people need to find a Connection by its username.",
+  "connection": "project",
+  "type": "action"
+}

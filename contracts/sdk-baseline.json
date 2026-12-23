@@ -33,7 +33,11 @@
       "#/components/schemas/ListProjectTemplatesResponse": "e9c785aa85c147ee71b61c21b4dc2fd408a508ca33625c4a2369b280f41bfe94",
       "#/components/schemas/MessageTemplate": "7280880879333454e0f12fe0821fc129c8de58fc1e15c998d8808a429e02ec8f",
       "GET /messaging/projects/{projectSlug}/templates/{id}": "e0f10e2141a298e0e1547df7e245bb0d32b7849c4e324505dd9b744a3f69df5b",
-      "#/components/schemas/GetProjectTemplateResponse": "3a266572c06eed33e7a39c89b77230060c3314a1ab4eee511cfc0df6d6bbc67f"
+      "#/components/schemas/GetProjectTemplateResponse": "3a266572c06eed33e7a39c89b77230060c3314a1ab4eee511cfc0df6d6bbc67f",
+      "GET /messaging/{connection}/identities/resolve": "ae7fad9d741da02e00e8049ef96efb4269fd16f19aee3b28feba4f5c7b588469",
+      "#/components/schemas/ResolveIdentityResponse": "a9c54257241640859c7b240a013c1746cce878ec702d3de05bdf1d4899f57a67",
+      "#/components/schemas/ResolveIdentityResult": "37071939dd9cef03a1bd544a888fb9cd4a937770d5a697abb09d01d1e65b8be5",
+      "#/components/schemas/SuccessResponse": "aa03fdacb8a4e76412bc734c8b8bcd5998538a3d55120263a86f20f0462b6f35"
     },
     "platform": {
       "GET /platform/connections": "ae337194f72720059e107c2353fa28fc515414bb15a47d7df79cf544c93ef6e8",
