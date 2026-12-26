@@ -34,12 +34,24 @@ saves the one-time signing secret from webhook creation as authenticated ciphert
 project token to protect the secret because Zapier may include the subscription
 record in diagnostics.
 
-If a webhook exists but its signing secret is unavailable, activation stops.
-Check the project, region, callback and event filters in Polymorfa before
-removing the owned endpoint, then activate the trigger to create a new one.
-This also applies to existing triggers after a signing-secret rotation.
-For an uncertain create with no confirmed endpoint, reconcile it before
-starting over.
+Keep the same subscription key for a trigger, including when you retry its
+activation. The adapter derives a repeatable create key from the callback,
+project, region, event group, provider and subscription key, using the
+connection's project token. If the create response is lost and the new webhook
+is not listed yet, a retry with the same values sends the same key. Within the
+API's 24-hour idempotency period, that replays the original request instead of
+creating another webhook.
+
+If a replay returns a webhook owned by this trigger and a direct lookup confirms
+it was deleted, the adapter derives a new key from the deleted webhook's ID and
+registers a new webhook. It follows a limited number of deleted webhooks, then
+stops for reconciliation.
+
+Zapier needs the one-time signing secret from the create response. If a live
+webhook exists without its saved secret, activation stops. Check the project,
+region, callback and event filters in Polymorfa before removing the owned
+webhook, then activate the trigger again. This also applies to existing triggers
+after a signing-secret rotation.
 
 The signature is checked against `bundle.rawRequest.content`. If Zapier does not
 provide the raw body, or does not pass `subscribeData` to `perform`, every delivery

@@ -72,7 +72,7 @@ async function subscribe(auth, url, group, subscriptionKey, transport, provider,
   if (existing) throw new IntegrationError('signing_secret_unavailable');
   let r;
   try {
-    // The adapter keeps this activation's nonce in private state, so an uncertain retry reuses the key.
+    // The adapter persists or derives the same creation identity across retries.
     r = await call(auth, transport, provider, 'POST', `/v1/projects/${segment(auth.projectId, 'project_id')}/webhooks`, { url, eventTypes: events[group].types, format: 'native', enabled: true, headers: [{ name: marker.name, value: marker.value }] }, createKey);
   } catch (error) {
     if (error instanceof IntegrationError && error.status >= 400 && error.status < 500) throw error;
@@ -90,7 +90,15 @@ async function subscribe(auth, url, group, subscriptionKey, transport, provider,
   }
   if (!live) {
     try { await call(auth, transport, provider, 'GET', `/v1/projects/${segment(auth.projectId, 'project_id')}/webhooks/${segment(r.data.webhook.id, 'webhook_id')}`); }
-    catch (error) { if (error.status === 404) throw new IntegrationError('subscription_receipt_deleted'); }
+    catch (error) {
+      // A stale inventory, a fresh write or a generic proxy 404 cannot prove deletion.
+      if (error.status === 404 && error.code === 'resource_not_found' &&
+          r.data.idempotency?.replayed === true && r.data.idempotency.key === createKey) {
+        const deleted = new IntegrationError('subscription_receipt_deleted');
+        deleted.deletedWebhookId = r.data.webhook.id;
+        throw deleted;
+      }
+    }
   }
   throw new IntegrationError('subscription_receipt_requires_reconciliation');
 }

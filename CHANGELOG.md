@@ -19,9 +19,11 @@
 ## Unreleased
 
 - Separate webhook receiver secrets from public marker/idempotency metadata.
-- Remove the Webhook Creation Key field from all triggers. Each activation uses
-  its own adapter-generated nonce, so off/on, n8n test listening and Pipedream
-  redeploys work, and a receipt for a deleted webhook is refused.
+- Remove the Webhook Creation Key field from all triggers. n8n and Pipedream use
+  a stored nonce for each activation. Zapier and Make derive a repeatable create
+  key, so a retry can replay the original request. Zapier can register a new
+  webhook after a confirmed deletion. Make stops for reconciliation when a
+  replay refers to a deleted webhook under the same callback.
 - Make: detach reads the recorded webhook by ID; unusual URLs on unrelated
   project webhooks no longer break attach.
 - Zapier: accept the documented `Http-` prefixed raw request header form.

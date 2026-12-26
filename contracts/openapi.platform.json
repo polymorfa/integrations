@@ -221,6 +221,9 @@
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
+          },
+          "503": {
+            "$ref": "#/components/responses/RegionalStorageNotConfigured"
           }
         }
       },
@@ -572,6 +575,16 @@
           "testMode": {
             "type": "boolean"
           },
+          "homeRegion": {
+            "type": "string",
+            "enum": [
+              "eu",
+              "br",
+              null
+            ],
+            "nullable": true,
+            "description": "Immutable Messaging home region where this Connection runs, or null when not yet placed."
+          },
           "tierOverride": {
             "type": "string",
             "enum": [
@@ -703,6 +716,7 @@
           "platform",
           "isBusiness",
           "testMode",
+          "homeRegion",
           "tierOverride",
           "status",
           "statusReason",
@@ -1024,7 +1038,8 @@
               "native",
               "meta"
             ],
-            "default": "native"
+            "default": "native",
+            "description": "Delivery payload format. Meta-compatible format isn't available yet (turning it on returns HTTP 400); use native."
           },
           "retryPolicy": {
             "$ref": "#/components/schemas/WebhookRetryPolicyInput"
@@ -1305,6 +1320,37 @@
       },
       "NotFound": {
         "description": "The requested resource was not found inside the authenticated team or project scope.",
+        "headers": {
+          "X-Request-Id": {
+            "schema": {
+              "type": "string"
+            },
+            "description": "Stable request correlation identifier."
+          },
+          "X-Trace-Id": {
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{32}$"
+            },
+            "description": "W3C trace ID of this request. Your `traceparent` trace ID when you sent a valid one."
+          },
+          "Polymorfa-Version": {
+            "schema": {
+              "type": "string"
+            },
+            "description": "API version applied to this response."
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorEnvelope"
+            }
+          }
+        }
+      },
+      "RegionalStorageNotConfigured": {
+        "description": "`regional_storage_not_configured`: your data region does not serve this list yet. Repeating the request returns the same answer.",
         "headers": {
           "X-Request-Id": {
             "schema": {

@@ -52,6 +52,11 @@
           "type": "boolean"
         },
         {
+          "name": "homeRegion",
+          "label": "homeRegion",
+          "type": "text"
+        },
+        {
           "name": "tierOverride",
           "label": "tierOverride",
           "type": "text"

@@ -1,5 +1,5 @@
 'use strict';
-const { createCipheriv, createDecipheriv, createHmac, randomBytes } = require('node:crypto');
+const { createCipheriv, createDecipheriv, createHash, createHmac, randomBytes } = require('node:crypto');
 const { version: platformVersion } = require('zapier-platform-core');
 const { actions, fields, events } = require('./shared/catalog.cjs');
 const core = require('./shared/core.cjs');
@@ -59,6 +59,27 @@ const creates = Object.fromEntries(Object.entries(actions).map(([key, action]) =
     sample: { data: { id: '739182640518203' } },
   },
 }]));
+// Zapier persists subscribeData only on success. Rebuild the same identity on
+// every invocation, advancing only past an owned, replayed and deleted endpoint.
+async function subscribe(z, bundle, group) {
+  const { authData, targetUrl, inputData: { subscriptionKey } } = bundle;
+  const url = hooks.callback(targetUrl);
+  let previousId = null;
+  for (let attempt = 0; attempt < 4; attempt++) {
+    const seed = JSON.stringify(['polymorfa-attach-v1', 'zapier', authData.region, url, previousId]);
+    const nonce = createHash('sha256').update(seed).digest('hex');
+    try {
+      return await hooks.subscribe(authData, url, group, subscriptionKey, transport(z), 'zapier', nonce);
+    } catch (error) {
+      if (error.code !== 'subscription_receipt_deleted' || !error.deletedWebhookId) throw error;
+      previousId = error.deletedWebhookId;
+    }
+  }
+  const error = new core.IntegrationError('subscription_deletion_limit');
+  error.message = "Activation stopped because too many webhooks for this trigger were created and then deleted. Check the project's webhooks in Polymorfa and find out what is removing them. Wait 24 hours before activating the trigger again with the same subscription key.";
+  throw error;
+}
+
 const triggers = Object.fromEntries(Object.entries(events).map(([key, event]) => [key, {
   key, noun: 'Event', display: { label: event.label, description: event.description },
   operation: {
@@ -70,11 +91,7 @@ const triggers = Object.fromEntries(Object.entries(events).map(([key, event]) =>
       // Zapier's logger scrubs authData values before its HTTP logs run.
       // Register the derived receiver secret before the registration request.
       bundle.authData.webhookVerificationSecret = hooks.identity(bundle.authData, key, bundle.inputData.subscriptionKey).value;
-      // Zapier keeps no private state before performSubscribe returns, so each call is one activation
-      // with its own creation nonce. Its result is stored by Zapier as subscribeData.
-      let pending;
-      const store = { get: () => pending, set: value => { pending = value || undefined; } };
-      const { owned, secret } = await withThrottling(z, () => hooks.activate(bundle.authData, bundle.targetUrl, key, bundle.inputData.subscriptionKey, transport(z), 'zapier', store));
+      const { owned, secret } = await withThrottling(z, () => subscribe(z, bundle, key));
       // Store only ciphertext in Zapier’s subscription data.
       return { ...owned, signingSecretBox: protectSecret(secret, signingKey(bundle.authData, key, bundle.inputData.subscriptionKey)) };
     },

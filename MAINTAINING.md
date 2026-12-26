@@ -60,15 +60,38 @@ and require an independent release reviewer before enabling the trusted publishe
 These external settings cannot be secured by editable workflow code alone.
 
 Webhook marker names, receiver verifiers and create-key seeds use separate HMAC
-domains. The create key is `HMAC(markerKey, nonce)`. `hooks.activate` generates
-a random nonce per activation and saves it in provider-private state before the
-create: n8n node static data, Pipedream `$.service.db`, Zapier and Make in the
-single `performSubscribe` call or attach run (neither platform offers state that
-persists before those return). An uncertain retry of the same activation reuses
-the nonce; a confirmed activation, a deletion or a replayed receipt for a deleted
-webhook (`subscription_receipt_deleted`) clears it. Find-before-create and the
-post-create live-ownership check stay in place. Users no longer enter a webhook
-creation key. This is a change before the first release; no migration is implied.
+domains. Users do not enter a webhook creation key.
+
+n8n and Pipedream derive the create key as `HMAC(markerKey, nonce)`.
+`hooks.activate` generates a random nonce and saves it before the create, in n8n
+node static data or Pipedream `$.service.db`. An uncertain retry of the same
+activation reuses the nonce. It is cleared after a confirmed activation, a
+deletion, a replayed receipt for a deleted webhook
+(`subscription_receipt_deleted`) or a live webhook without its signing secret
+(`signing_secret_unavailable`).
+
+Zapier and Make have no private state that persists before `performSubscribe` or
+the attach run returns, so they do not use a nonce. They derive a repeatable
+create key bound to the normalized callback, project, region, event group,
+provider and subscription key under the same credential. A missing create
+response followed by delayed inventory can replay that key within the API's
+24-hour idempotency period.
+
+When Zapier replays an owned receipt and an individual lookup returns
+`resource_not_found`, it derives the next key from the deleted endpoint ID. It
+can pass up to three deleted receipts this way. The fourth create attempt is the
+last, and another deleted receipt stops activation for reconciliation. A live
+Zapier webhook without its one-time signing secret also requires reconciliation.
+
+Make stops an attach run on a 404 response, so it cannot confirm a deletion and
+continue to another key. Attach requires a matching live inventory result and
+stops for reconciliation when a replay refers to a deleted endpoint under the
+same callback. After confirming the deletion, create a new Make webhook, which
+has a new callback URL, or wait until the API receipt expires after 24 hours.
+Make authenticates the marker only and does not need the signing secret.
+
+Find-before-create and the post-create live-ownership check apply to every
+provider.
 
 Keep API credentials in each provider's credential store. Webhook receivers use
 an authenticated per-subscription header supported by the public subscription

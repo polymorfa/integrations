@@ -192,3 +192,14 @@ test('current Connection event envelopes reject the retired account envelope wit
   assert.throws(() => hooks.envelope(old, 'connectionState'), e => e.code === 'invalid_event');
   assert.equal(JSON.stringify(old), before);
 });
+
+test('regional storage unavailable stops activation before any create or fallback', async () => {
+  const calls = [];
+  const transport = async request => {
+    calls.push(request);
+    return { status: 503, body: { error: { code: 'regional_storage_not_configured' } } };
+  };
+  await assert.rejects(hooks.subscribe({ ...auth, region: 'br' }, url, 'messageReceived', key, transport, 'zapier', NONCE),
+    { status: 503, code: 'regional_storage_not_configured' });
+  assert.deepEqual(calls.map(r => [r.method, new URL(r.url).origin]), [['GET', 'https://br.messaging.polymorfa.com']]);
+});
