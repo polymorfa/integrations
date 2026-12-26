@@ -7,8 +7,7 @@
     },
     "response": {
       "temp": {
-        "ownedId": "{{polymorfaFindHook(body; connection; webhook.url; 'messageState'; parameters.subscriptionKey)}}",
-        "nonce": "{{polymorfaCreationNonce(webhook.url)}}"
+        "ownedId": "{{polymorfaFindHook(body; connection; webhook.url; 'messageState'; parameters.subscriptionKey)}}"
       }
     }
   },
@@ -17,10 +16,10 @@
     "url": "{{polymorfaOrigin(connection.region)}}/v1/projects/{{polymorfaSegment(connection.projectId)}}/webhooks",
     "method": "POST",
     "headers": {
-      "Idempotency-Key": "{{polymorfaCreateKey(get(polymorfaHook(connection; 'messageState'; parameters.subscriptionKey); 'key'); temp.nonce)}}"
+      "Idempotency-Key": "{{polymorfaCreateKey(get(polymorfaHook(connection; 'messageState'; parameters.subscriptionKey); 'key'); webhook.url; connection.region)}}"
     },
     "body": {
-      "url": "{{webhook.url}}",
+      "url": "{{polymorfaCallback(webhook.url)}}",
       "eventTypes": [
         "message.sent",
         "message.ack",

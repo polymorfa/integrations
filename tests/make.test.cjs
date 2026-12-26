@@ -40,15 +40,17 @@ test('Make preserves an operator-disabled owned hook', () => {
   assert.throws(() => iml.polymorfaFindHook({ data: [row], page: { hasMore: false } }, auth, row.url, 'messageReceived', 'key'));
 });
 
-test('Make activation keys are independent of receiver secrets and change between activations', () => {
+test('Make create keys bind the callback, region and marker independently of receiver secrets', () => {
   const marker = iml.polymorfaHook(auth, 'messageReceived', 'key');
-  const n1 = iml.polymorfaCreationNonce('https://hook.make.com/synthetic'); const n2 = iml.polymorfaCreationNonce('https://hook.make.com/synthetic');
-  assert.match(n1, /^[a-f0-9]{64}$/); assert.notEqual(n1, n2);
-  const first = iml.polymorfaCreateKey(marker.key, n1);
-  assert.notEqual(first, iml.polymorfaCreateKey(marker.key, n2)); assert.ok(!first.includes(marker.value));
-  assert.equal(first, hooks.creationKey(marker.key, n1));
-  assert.equal(first, iml.polymorfaCreateKey(marker.key, n1));
-  for (const bad of ['', 'short', undefined, 'x'.repeat(129)]) assert.throws(() => iml.polymorfaCreateKey(marker.key, bad));
+  const url = 'https://hook.make.com/synthetic';
+  const first = iml.polymorfaCreateKey(marker.key, url, 'eu');
+  assert.equal(first, iml.polymorfaCreateKey(marker.key, 'https://HOOK.make.com:443/synthetic', 'eu'));
+  assert.notEqual(first, iml.polymorfaCreateKey(marker.key, url, 'br'));
+  assert.notEqual(first, iml.polymorfaCreateKey(marker.key, url + '-other', 'eu'));
+  assert.notEqual(first, iml.polymorfaCreateKey(iml.polymorfaHook(auth, 'messageReceived', 'other').key, url, 'eu'));
+  assert.ok(!first.includes(marker.value));
+  assert.throws(() => iml.polymorfaCreateKey(marker.key, url, 'invalid'));
+  assert.throws(() => iml.polymorfaCreateKey(marker.key, 'http://example.org', 'eu'));
   const base = JSON.parse(readFileSync('make/base.json'));
   for (const path of ['request.headers.idempotency-key', 'request.body.headers', 'response.body.data.idempotency.key']) assert.ok(base.log.sanitize.includes(path));
 });
@@ -63,8 +65,8 @@ test('Make verifies live creation receipts and maps the optional public QuickLin
   const sample = { ...require('../fixtures/events.json').connectionState, externalId: 'synthetic-order-reference', transportSecret: 'must-not-escape' };
   assert.deepEqual(JSON.parse(JSON.stringify(iml.polymorfaEnvelope(sample, 'connectionState'))), hooks.envelope(sample, 'connectionState'));
   const attach = JSON.parse(readFileSync('make/webhooks/connectionState/attach.json'));
-  assert.ok(attach[0].response.temp.nonce.includes('polymorfaCreationNonce(webhook.url)'));
-  assert.ok(attach[1].headers['Idempotency-Key'].includes('temp.nonce'));
+  assert.ok(attach[1].headers['Idempotency-Key'].includes('webhook.url; connection.region'));
+  assert.ok(attach[1].body.url.includes('polymorfaCallback(webhook.url)'));
   assert.ok(!JSON.stringify(attach).includes('registrationKey'));
   assert.ok(attach[2].response.data.externalHookId.includes('polymorfaLiveHook'));
   assert.equal(JSON.parse(readFileSync('make/modules/react/parameters.json')).find(p => p.name === 'reaction').required, false);
@@ -126,23 +128,35 @@ test('Make attach and detach steps turn a webhook off and on again without a dup
   const hookUrl = 'https://hook.eu1.make.com/synthetic';
   const base = 'https://eu.messaging.polymorfa.com/v1/projects/' + auth.projectId + '/webhooks';
   const headers = extra => ({ Authorization: 'Bearer ' + auth.apiKey, ...extra });
-  const attach = async () => {
+  const attach = async (callback = hookUrl) => {
+    const url = iml.polymorfaCallback(callback);
     const list = (await s.request({ method: 'GET', url: base, headers: headers() })).body;
-    const temp = { ownedId: iml.polymorfaFindHook(list, auth, hookUrl, 'messageReceived', 'key'), nonce: iml.polymorfaCreationNonce(hookUrl) };
+    const temp = { ownedId: iml.polymorfaFindHook(list, auth, url, 'messageReceived', 'key') };
     const marker = iml.polymorfaHook(auth, 'messageReceived', 'key');
     if (!temp.ownedId) {
-      const created = await s.request({ method: 'POST', url: base, headers: headers({ 'Idempotency-Key': iml.polymorfaCreateKey(marker.key, temp.nonce) }), body: { url: hookUrl, eventTypes: ['message.received'], format: 'native', enabled: true, headers: [{ name: marker.name, value: marker.value }] } });
+      const created = await s.request({ method: 'POST', url: base, headers: headers({ 'Idempotency-Key': iml.polymorfaCreateKey(marker.key, url, auth.region) }), body: { url, eventTypes: ['message.received'], format: 'native', enabled: true, headers: [{ name: marker.name, value: marker.value }] } });
       temp.createdId = created.body.data.webhook.id;
     }
     const live = (await s.request({ method: 'GET', url: base, headers: headers() })).body;
-    return { externalHookId: iml.polymorfaLiveHook(live, auth, hookUrl, 'messageReceived', 'key', temp.ownedId || temp.createdId), ownedUrl: hookUrl, receiverName: marker.name };
+    return { externalHookId: iml.polymorfaLiveHook(live, auth, url, 'messageReceived', 'key', temp.ownedId || temp.createdId), ownedUrl: url, receiverName: marker.name };
   };
   const detach = async webhook => {
     const r = await s.request({ method: 'GET', url: base + '/' + webhook.externalHookId, headers: headers() });
     if (iml.polymorfaDetachHook(r.status, r.body, webhook.externalHookId, auth.projectId, webhook.ownedUrl, webhook.receiverName, 'messageReceived')) await s.request({ method: 'DELETE', url: base + '/' + webhook.externalHookId, headers: headers() });
   };
-  for (let i = 0; i < 3; i++) {
-    const webhook = await attach(); assert.equal(s.rows.length, 1); assert.equal(webhook.externalHookId, s.rows[0].id);
+  s.loseNextCreate(); s.hideNewest(2);
+  await assert.rejects(attach(), /Response lost/);
+  const recovered = await attach();
+  assert.equal(s.rows.length, 1);
+  assert.equal(s.posts().length, 2);
+  assert.equal(s.posts()[0].headers['Idempotency-Key'], s.posts()[1].headers['Idempotency-Key']);
+  assert.equal(recovered.externalHookId, s.rows[0].id);
+  await detach(recovered);
+  await assert.rejects(attach(), /reconciliation/);
+  assert.equal(s.rows.length, 0);
+  for (let i = 0; i < 2; i++) {
+    const webhook = await attach(hookUrl + '-' + i);
+    assert.equal(s.rows.length, 1); assert.equal(webhook.externalHookId, s.rows[0].id);
     await detach(webhook); assert.equal(s.rows.length, 0);
     await detach(webhook);
   }
@@ -163,4 +177,15 @@ test('Make non-2xx error handlers retain recovery and rate-limit guidance withou
   }
   const error = JSON.parse(readFileSync('make/base.json')).response.error;
   assert.ok(error['409'].message.includes('polymorfaError')); assert.equal(error['429'].type, 'RateLimitError'); assert.equal(error['5xx'], undefined);
+});
+
+test('Make exposes the nullable home region of listed Connections', () => {
+  const schema = require('../contracts/openapi.platform.json').components.schemas.PlatformConnection;
+  assert.deepEqual(schema.properties.homeRegion.enum, ['eu', 'br', null]);
+  const items = require('../make/modules/listConnections/interface.json').find(item => item.name === 'data').spec.spec;
+  assert.equal(items.find(item => item.name === 'homeRegion').type, 'text');
+  for (const homeRegion of schema.properties.homeRegion.enum) {
+    const result = iml.polymorfaResult(200, {}, { data: [{ homeRegion }] }, 'GET');
+    assert.equal(result.data[0].homeRegion, homeRegion);
+  }
 });

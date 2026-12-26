@@ -67,6 +67,22 @@ Make trigger stays on its derived marker header only. Treat that marker as share
 receiver authentication, not as body integrity. The webhook's signing secret is not
 requested or stored. Revisit this if Make exposes the raw body.
 
+Keep the same subscription key for a trigger, including when you retry its
+activation. The app derives a repeatable create key from the normalized webhook
+URL, region, project, event group, provider and subscription key, using the
+connection's credential. If the create response is lost and the new webhook is
+not listed yet, a retry on the same Make webhook sends the same key. Within the
+API's 24-hour idempotency period, that replays the original request instead of
+creating another webhook. Activation completes only when the project's webhook
+list shows the matching live webhook.
+
+If a replay returns a webhook that has since been deleted, activation stops for
+reconciliation. Confirm the deletion in Polymorfa, then create a new Make
+webhook for the trigger. Each new Make webhook has its own URL, so it gets a new
+create key. To keep the existing Make webhook, wait until the 24-hour period has
+passed and activate it again. Make authenticates deliveries with the marker
+header only, so a live webhook does not need its signing secret.
+
 Writes require a stable business idempotency key and saved ISO start time. Map
 native files to base64 and MIME type within the 4 MiB decoded connector limit.
 Use string IDs. Deduplicate project-wide events by their stable event ID before

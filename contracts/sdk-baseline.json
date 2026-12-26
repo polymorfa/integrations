@@ -1,9 +1,9 @@
 {
-  "source": "d3affdf45db6cb1a1e88aad2716a32915277081f",
+  "source": "bdcc4cd4ab81fffac13b3461e13187552755797b",
   "note": "Fingerprints of reviewed public SDK fragments. The SDK audience differs from the public API projection; no extra operation is imported. Changes require reconciliation, not automatic repinning.",
   "fragments": {
     "messaging": {
-      "POST /messaging/{connection}/messages/send": "2df7ed3a7ddfe696eee235901701f4992531820135486f34063e736d1c22c928",
+      "POST /messaging/{connection}/messages/send": "807836c0f375b4e17f7cc5b01bd70117c8c5cd4b6616873d5e5c5aee2906030d",
       "#/components/schemas/SendMessageRequest": "9b9dc19d1f058f6cf57afba332db5f30c7c332cd28450c33e88487893de1d5b6",
       "#/components/schemas/ConversationReference": "3acec7fb257547a56f9fffa23a7c0044786a2419449b84fddc1e3fbc87f6ea03",
       "#/components/schemas/QuotedMessage": "e62e128f03711c6436ccc1ed81a3b3455c2320a0fa49913510ea005f52007b47",
@@ -24,7 +24,7 @@
       "#/components/headers/X-RateLimit-Remaining": "0610aa688cc7c86ff568195eaa5f93a92df64d62dc4e872007ed39b56682952c",
       "#/components/headers/X-RateLimit-Reset": "2bbf04658a8168fde104816fbd462bdf6bfcc9203bfacd253b17f845c2cd4774",
       "#/components/schemas/AsyncAcceptedResponse": "49e01a5a3f22c3fc2fa173292e14fe1bc413fbf1e4292239173eb40738bb0c8b",
-      "#/components/schemas/PublicError": "1cdcb3143be0a8fbd45ff52d3d3b8ff8477d046ce118801c83451a9766f46683",
+      "#/components/schemas/PublicError": "480e1c4b55a676c5965d9a3513c4e7e373d379cad734c4c88686b3ac5c6a148b",
       "POST /messaging/{connection}/messages/react": "d2c777aeb26817d56ac345175c4bfde8de564857f061ba1579ced90a85843d8e",
       "#/components/schemas/ReactRequest": "a97d67926f9fcce0f703654aeaa5805b3c89baac707b624374dcd7dfe074a22d",
       "#/components/schemas/SendReactionResponse": "8de0bc201c1fcb15f766a55daa24e219ec2b91ce8a28f6758ffb0a53f299eb03",
@@ -37,7 +37,7 @@
     },
     "platform": {
       "GET /platform/connections": "ae337194f72720059e107c2353fa28fc515414bb15a47d7df79cf544c93ef6e8",
-      "#/components/schemas/PlatformConnection": "015c4350dfb81d78c45995a2c0a9145f29d2451aba2b29d395cfed349b2953d9",
+      "#/components/schemas/PlatformConnection": "b365028e430369e575ca9462ad0f182a984c147ccdc8ad8e78b4cff675ae42f1",
       "#/components/schemas/ProjectId": "fdccf22724eac520992fae4b95b48d6309b1fa46dbdf0031873afb384a7ae282",
       "#/components/schemas/ConnectionIdentifier": "ff17d190ddd482925157c9d5d5c0eb0af8079207f355153c1376acfb1e589b32",
       "#/components/schemas/InspectorClaimState": "876a2d5d45bb116eee14a8be124ce5d09f9cef51d291a3aa2af291234084238a",

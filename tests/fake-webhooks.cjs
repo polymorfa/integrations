@@ -35,13 +35,13 @@ function server(credentials = auth) {
         }
         const row = { ...r.body, owner: 'project', projectId: credentials.projectId, id: `synthetic-hook-${++created}`, headers: r.body.headers.map(h => ({ name: h.name })) };
         rows.push(row); secrets.set(row.id, 'SYNTHETIC-ONE-TIME-SIGNING-SECRET');
-        const response = { status: 201, headers: {}, body: { data: { webhook: { ...row }, secret: 'SYNTHETIC-ONE-TIME-SIGNING-SECRET' } } };
+        const response = { status: 201, headers: {}, body: { data: { idempotency: { key, replayed: false }, webhook: { ...row }, secret: 'SYNTHETIC-ONE-TIME-SIGNING-SECRET' } } };
         receipts.set(key, { request: r.body, response });
         if (lose > 0) { lose--; throw new Error('Response lost after accepted create'); }
         return response;
       }
       const row = rows.find(row => new URL(r.url).pathname.endsWith('/' + row.id));
-      if (!row) return { status: 404, headers: {}, body: { error: { code: 'not_found' } } };
+      if (!row) return { status: 404, headers: {}, body: { error: { code: 'resource_not_found' } } };
       if (r.method === 'DELETE') { rows.splice(rows.indexOf(row), 1); return { status: 200, headers: {}, body: { data: {} } }; }
       return { status: 200, headers: {}, body: { data: row } };
     },

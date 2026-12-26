@@ -27,7 +27,7 @@
           "Messages"
         ],
         "summary": "Send a message",
-        "description": "**Protocols:** Linked Device API · Meta Cloud API\n\n**Required scope:** `messages:write`\n\nSend a message to a conversation. Put exactly one message kind inside content. The complete JSON request body is limited to 72 MiB before parsing; decoded media remains limited to 50 MiB. Testing connections send only to active testing connections in the same project; supply the recipient phoneNumber.",
+        "description": "**Protocols:** Linked Device API · Meta Cloud API\n\n**Required scope:** `messages:write`\n\nSend a message to a conversation. Put exactly one message kind inside content. The complete JSON request body is limited to 72 MiB before parsing; decoded media remains limited to 50 MiB. Test connections send only to active test connections in the same project; supply the recipient phoneNumber.",
         "security": [
           {
             "BearerAuth": []
@@ -3945,6 +3945,7 @@
                   "warmup_plan_not_entitled",
                   "method_not_allowed",
                   "permission_denied",
+                  "dashboard_session_required",
                   "missing_scope",
                   "resource_not_found",
                   "hms_not_enabled",
@@ -3954,6 +3955,14 @@
                   "stream_cursor_invalid",
                   "stream_cursor_expired",
                   "stream_connection_limit_reached",
+                  "testing_method_unavailable",
+                  "testing_method_requires_pro",
+                  "testing_connection_limit",
+                  "testing_action_unavailable",
+                  "testing_invalid_transition",
+                  "testing_override_exists",
+                  "testing_recipient_not_test_peer",
+                  "testing_simulator_unavailable",
                   "state_conflict",
                   "team_deletion_scheduled",
                   "hybrid_choice_required",
@@ -3993,6 +4002,7 @@
                   "operation_not_supported",
                   "upstream_failure",
                   "service_unavailable",
+                  "regional_storage_not_configured",
                   "credential_verification_unavailable",
                   "connection_not_ready",
                   "command_dispatch_failed",
@@ -4493,20 +4503,17 @@
           },
           "width": {
             "type": "integer",
-            "minimum": 0,
-            "exclusiveMinimum": true,
+            "minimum": 1,
             "description": "Image, video or sticker width in pixels, as declared by the sender."
           },
           "height": {
             "type": "integer",
-            "minimum": 0,
-            "exclusiveMinimum": true,
+            "minimum": 1,
             "description": "Image, video or sticker height in pixels, as declared by the sender."
           },
           "seconds": {
             "type": "integer",
-            "minimum": 0,
-            "exclusiveMinimum": true,
+            "minimum": 1,
             "description": "Audio or video duration in seconds."
           },
           "waveform": {
@@ -4521,8 +4528,7 @@
           },
           "pageCount": {
             "type": "integer",
-            "minimum": 0,
-            "exclusiveMinimum": true,
+            "minimum": 1,
             "description": "Document page count, as declared by the sender."
           },
           "thumbnail": {
@@ -5053,20 +5059,17 @@
           },
           "width": {
             "type": "integer",
-            "minimum": 0,
-            "exclusiveMinimum": true,
+            "minimum": 1,
             "description": "Image, video or sticker width in pixels, as declared by the sender."
           },
           "height": {
             "type": "integer",
-            "minimum": 0,
-            "exclusiveMinimum": true,
+            "minimum": 1,
             "description": "Image, video or sticker height in pixels, as declared by the sender."
           },
           "seconds": {
             "type": "integer",
-            "minimum": 0,
-            "exclusiveMinimum": true,
+            "minimum": 1,
             "description": "Audio or video duration in seconds."
           },
           "waveform": {
@@ -5081,8 +5084,7 @@
           },
           "pageCount": {
             "type": "integer",
-            "minimum": 0,
-            "exclusiveMinimum": true,
+            "minimum": 1,
             "description": "Document page count, as declared by the sender."
           },
           "thumbnail": {

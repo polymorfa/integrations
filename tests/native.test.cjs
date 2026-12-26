@@ -175,9 +175,56 @@ test('compiled n8n trigger keeps an uncertain activation nonce in node static da
 function zapierZ(s) {
   return { request: async r => { const res = await s.request({ method: r.method, url: r.url, headers: r.headers, query: r.params, body: r.body }); return { status: res.status, headers: res.headers, ...(r.raw ? { text: async () => JSON.stringify(res.body) } : { content: JSON.stringify(res.body) }) }; }, errors: { Error } };
 }
-test('Zapier REST hook turns off and on again with a fresh activation each time', async () => {
+function zapierFixture() {
   const s = fake.server(); const z = zapierZ(s); const operation = zapier.triggers.messageReceived.operation;
   const bundle = () => ({ authData: { ...fake.auth }, inputData: { subscriptionKey: 'synthetic-trigger' }, targetUrl: 'https://hooks.zapier.com/hooks/standard/1/abc/' });
+  return { s, z, operation, bundle, attach: () => operation.performSubscribe(z, bundle()) };
+}
+
+test('Zapier replays one create across independent subscriptions after response loss and delayed inventory', async () => {
+  const { s, attach } = zapierFixture();
+  s.loseNextCreate(); s.hideNewest(3);
+  await assert.rejects(attach(), { code: 'subscription_requires_reconciliation' });
+  await assert.rejects(attach(), { code: 'signing_secret_unavailable' });
+  assert.equal(s.rows.length, 1);
+  assert.equal(s.posts().length, 2);
+  assert.equal(s.posts()[0].headers['Idempotency-Key'], s.posts()[1].headers['Idempotency-Key']);
+});
+
+test('Zapier never advances the creation key on an ambiguous receipt or lookup', async () => {
+  for (const fault of ['gateway', 'fresh', 'wrong-key', 'unowned', 'unavailable']) {
+    const { s, attach } = zapierFixture();
+    await attach(); s.rows.length = 0;
+    const request = s.request.bind(s);
+    s.request = async r => {
+      const res = await request(r);
+      if (r.method === 'POST') {
+        if (fault === 'fresh') res.body.data.idempotency.replayed = false;
+        if (fault === 'wrong-key') res.body.data.idempotency.key = 'other';
+        if (fault === 'unowned') res.body.data.webhook.projectId = 'other';
+      } else if (res.status === 404) {
+        if (fault === 'gateway') res.body = {};
+        if (fault === 'unavailable') res.status = 503;
+      }
+      return res;
+    };
+    await assert.rejects(attach(), { code: fault === 'unowned' ? 'invalid_subscription_receipt' : 'subscription_receipt_requires_reconciliation' }, fault);
+    assert.equal(s.posts().length, 2, fault);
+    assert.equal(s.rows.length, 0, fault);
+  }
+});
+
+test('Zapier stops at four deleted receipts without creating another hook', async () => {
+  const { s, attach } = zapierFixture();
+  for (let i = 0; i < 4; i++) { await attach(); s.rows.length = 0; }
+  const before = s.posts().length;
+  await assert.rejects(attach(), { code: 'subscription_deletion_limit' });
+  assert.equal(s.posts().length - before, 4);
+  assert.equal(s.rows.length, 0);
+});
+
+test('Zapier REST hook turns off and on again with a fresh activation each time', async () => {
+  const { s, z, operation, bundle } = zapierFixture();
   for (let i = 0; i < 3; i++) {
     const subscribeData = await operation.performSubscribe(z, bundle());
     assert.equal(s.rows.length, 1); assert.equal(subscribeData.id, s.rows[0].id);

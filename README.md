@@ -29,10 +29,13 @@ signing secret from the create response. If it is unavailable, verify the
 existing endpoint in Polymorfa before removing it and activating again.
 Make receives parsed JSON and authenticates with its marker header.
 
-n8n and Pipedream keep an unresolved creation nonce in private state. Zapier
-checks inventory before a new activation because it stores subscription data
-only after activation succeeds. A replay that refers to a deleted endpoint is
-refused. Native provider acceptance remains pending.
+Keep the same Subscription Key when you retry a trigger's activation. Zapier and
+Make derive a repeatable create key, so a retry with the same callback, settings
+and credential replays the original request within the API's 24-hour idempotency
+period. If the original webhook is confirmed deleted, Zapier derives a new key
+and registers a new one, up to a fixed limit. Make stops for reconciliation, and
+you can create a new Make webhook or wait for the 24-hour period to pass. n8n
+and Pipedream keep an unresolved creation nonce in private state.
 
 Build and maintenance: [MAINTAINING.md](MAINTAINING.md).
 Provider source: [n8n](n8n/README.md), [Make](make/README.md),
@@ -52,9 +55,9 @@ reconciling an uncertain result.
 Trigger cleanup may remove an exactly owned pre-rename webhook. It does not
 register or emit retired event names. Cleanup checks the saved marker against
 the live project, callback and event filters, including after token rotation.
-An unresolved activation keeps its nonce and start time. After its creation
-receipt expires, activating again only looks for the existing owned webhook.
-If found without a saved signing secret, verify and remove the owned endpoint
-before activating again. Missing, changed or ambiguous inventory stays blocked
-for reconciliation. A changed target never starts another creation. These source
-changes do not establish provider publication or installed-platform acceptance.
+On n8n and Pipedream, an unresolved activation keeps its nonce and start time.
+After its creation receipt expires, activating again only looks for the existing
+owned webhook. If that webhook is found without a saved signing secret, verify
+and remove it before activating again. Missing, changed or ambiguous inventory
+stays blocked for reconciliation. A changed target never starts another creation
+while an activation is unresolved.
